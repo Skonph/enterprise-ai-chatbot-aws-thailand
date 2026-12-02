@@ -1,0 +1,275 @@
+"""
+Enterprise AI Chatbot Web App & RAG Orchestrator (FastAPI) running on ECS Fargate (ap-southeast-7).
+"""
+
+import os
+import time
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+import boto3
+import httpx
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from opensearchpy import OpenSearch
+from pydantic import BaseModel
+
+from auth import issue_mock_entra_token, list_personas, verify_token
+
+AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-7")
+AI_GATEWAY_URL = os.getenv("AI_GATEWAY_URL", "http://ai-gateway.enterprise-ai.local:8000")
+OPENSEARCH_ENDPOINT = os.getenv("OPENSEARCH_ENDPOINT", "")
+OPENSEARCH_USER = os.getenv("OPENSEARCH_USER", "admin")
+OPENSEARCH_PASSWORD = os.getenv("OPENSEARCH_PASSWORD", "")
+INDEX_NAME = os.getenv("OPENSEARCH_INDEX", "enterprise-kb")
+KB_BUCKET = os.getenv("KB_BUCKET", "")
+CHAT_TABLE = os.getenv("CHAT_TABLE", "")
+
+app = FastAPI(title="Enterprise AI Chatbot & RAG Orchestrator", version="1.0.0")
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+def _get_os_client() -> Optional[OpenSearch]:
+    if not OPENSEARCH_ENDPOINT:
+        return None
+    host = OPENSEARCH_ENDPOINT.replace("https://", "").replace("http://", "").rstrip("/")
+    return OpenSearch(
+        hosts=[{"host": host, "port": 443}],
+        http_auth=(OPENSEARCH_USER, OPENSEARCH_PASSWORD),
+        use_ssl=True,
+        verify_certs=True,
+        timeout=15,
+    )
+
+
+class LoginRequest(BaseModel):
+    email: str
+
+
+class ChatTurnRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+    requested_tier: Optional[str] = None  # None = auto policy, "tier1", or "tier2"
+
+
+def _search_rag_with_acl(query_text: str, user_groups: List[str], top_k: int = 4) -> List[Dict[str, Any]]:
+    """Query OpenSearch hybrid k-NN + BM25 strictly filtered by user's Entra ID ACL groups."""
+    os_client = _get_os_client()
+    if os_client is None:
+        return []
+
+    with httpx.Client(timeout=20.0) as http:
+        emb_resp = http.post(f"{AI_GATEWAY_URL}/v1/embeddings", json={"input": [query_text]})
+        emb_resp.raise_for_status()
+        query_vec = emb_resp.json()["data"][0]["embedding"]
+
+    body = {
+        "size": top_k,
+        "_source": ["chunk_id", "doc_id", "title", "source", "classification", "acl_groups", "content"],
+        "query": {
+            "bool": {
+                "filter": [{"terms": {"acl_groups": user_groups}}],
+                "should": [
+                    {"knn": {"embedding": {"vector": query_vec, "k": top_k}}},
+                    {"multi_match": {"query": query_text, "fields": ["title^2", "content"]}},
+                ],
+                "minimum_should_match": 1,
+            }
+        },
+    }
+    try:
+        res = os_client.search(index=INDEX_NAME, body=body)
+        hits = []
+        for h in res.get("hits", {}).get("hits", []):
+            src = h["_source"]
+            src["score"] = round(float(h.get("_score") or 0.0), 3)
+            hits.append(src)
+        return hits
+    except Exception:
+        return []
+
+
+def _save_chat_turn(session_id: str, user_id: str, prompt: str, answer: str, tier: str) -> None:
+    if not CHAT_TABLE:
+        return
+    try:
+        ddb = boto3.resource("dynamodb", region_name=AWS_REGION).Table(CHAT_TABLE)
+        ddb.put_item(
+            Item={
+                "session_id": session_id,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "user_id": user_id,
+                "prompt_preview": prompt[:300],
+                "answer_preview": answer[:500],
+                "tier": tier,
+            }
+        )
+    except Exception:
+        pass
+
+
+@app.get("/health")
+def health() -> Dict[str, str]:
+    return {"status": "ok", "region": AWS_REGION, "service": "chatbot-ui"}
+
+
+@app.get("/")
+def index():
+    return FileResponse("static/index.html")
+
+
+@app.get("/api/auth/personas")
+def api_personas():
+    return {"personas": list_personas()}
+
+
+@app.post("/api/auth/login")
+def api_login(req: LoginRequest):
+    return issue_mock_entra_token(req.email)
+
+
+@app.post("/api/chat")
+def api_chat(req: ChatTurnRequest, authorization: str = Header(default="")):
+    claims = verify_token(authorization)
+    user_id = claims.get("sub", "unknown")
+    user_groups = claims.get("groups", ["all-employees"])
+    session_id = req.session_id or str(uuid.uuid4())
+
+    # 1. ACL-Filtered RAG Retrieval from OpenSearch (ap-southeast-7)
+    citations = _search_rag_with_acl(req.message, user_groups, top_k=4)
+
+    classifications = {c.get("classification", "general") for c in citations}
+    if "confidential" in classifications:
+        doc_classification = "confidential"
+    elif "internal" in classifications:
+        doc_classification = "internal"
+    else:
+        doc_classification = "general"
+
+    if citations:
+        context_block = "\n\n".join(
+            f"[Source: {c['source']} | Classification: {c['classification']} | ACL: {c['acl_groups']}]\n{c['content']}"
+            for c in citations
+        )
+        system_prompt = (
+            "You are the Enterprise AI Assistant running in AWS ap-southeast-7 (Bangkok). "
+            "Answer using ONLY the authorized enterprise context below. Cite source filenames clearly. "
+            "If the context does not contain the answer (e.g., restricted by ACL permissions), say so clearly.\n\n"
+            f"AUTHORIZED CONTEXT:\n{context_block}"
+        )
+    else:
+        system_prompt = (
+            "You are the Enterprise AI Assistant running in AWS ap-southeast-7 (Bangkok). "
+            "No matching authorized documents were retrieved for the user's security groups. "
+            "Answer general questions helpfully, and if the user asked about restricted internal HR/Engineering data, "
+            "inform them that no authorized records matched their current access groups."
+        )
+
+    # 2. Mandatory Call Through Self-Hosted AI Security & Governance Gateway
+    gw_payload = {
+        "messages": [{"role": "user", "content": req.message}],
+        "system_prompt": system_prompt,
+        "user_id": user_id,
+        "user_groups": user_groups,
+        "classification": doc_classification,
+        "requested_tier": req.requested_tier,
+    }
+    try:
+        with httpx.Client(timeout=45.0) as http:
+            gw_resp = http.post(f"{AI_GATEWAY_URL}/v1/chat/completions", json=gw_payload)
+            if gw_resp.status_code >= 400:
+                try:
+                    err_detail = gw_resp.json().get("detail", gw_resp.text)
+                except Exception:
+                    err_detail = gw_resp.text
+                raise HTTPException(status_code=502, detail=f"AI Gateway error ({gw_resp.status_code}): {err_detail}")
+            gw_data = gw_resp.json()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI Gateway error: {exc}")
+
+    answer = gw_data["choices"][0]["message"]["content"]
+    gov = gw_data.get("governance", {})
+
+    _save_chat_turn(session_id, user_id, gov.get("redacted_prompt", req.message), answer, gov.get("tier", "unknown"))
+
+    return {
+        "session_id": session_id,
+        "answer": answer,
+        "citations": [
+            {
+                "source": c["source"],
+                "title": c["title"],
+                "classification": c["classification"],
+                "acl_groups": c["acl_groups"],
+                "score": c["score"],
+                "snippet": c["content"][:220] + ("..." if len(c["content"]) > 220 else ""),
+            }
+            for c in citations
+        ],
+        "governance": gov,
+    }
+
+
+@app.post("/api/docs/upload")
+async def api_upload_doc(
+    file: UploadFile = File(...),
+    acl_groups: str = Form("all-employees"),
+    classification: str = Form("internal"),
+    authorization: str = Header(default=""),
+):
+    claims = verify_token(authorization)
+    if not KB_BUCKET:
+        raise HTTPException(status_code=500, detail="KB_BUCKET not configured")
+
+    content = await file.read()
+    key = f"uploads/{int(time.time())}_{file.filename}"
+    s3 = boto3.client("s3", region_name=AWS_REGION)
+    s3.put_object(
+        Bucket=KB_BUCKET,
+        Key=key,
+        Body=content,
+        Metadata={
+            "acl-groups": acl_groups,
+            "classification": classification,
+            "uploaded-by": claims.get("sub", "unknown"),
+        },
+    )
+    return {
+        "status": "uploaded",
+        "s3_uri": f"s3://{KB_BUCKET}/{key}",
+        "acl_groups": [g.strip() for g in acl_groups.split(",") if g.strip()],
+        "message": "Uploaded to S3 Raw Zone -> SQS -> RAG Ingestor will index within ~15 seconds.",
+    }
+
+
+@app.get("/api/kb/stats")
+def api_kb_stats(authorization: str = Header(default="")):
+    claims = verify_token(authorization)
+    os_client = _get_os_client()
+    if os_client is None:
+        return {"total_chunks": 0, "authorized_chunks": 0}
+    try:
+        total = os_client.count(index=INDEX_NAME).get("count", 0)
+        auth_count = os_client.count(
+            index=INDEX_NAME,
+            body={"query": {"terms": {"acl_groups": claims.get("groups", ["all-employees"])}}},
+        ).get("count", 0)
+        return {"total_chunks": total, "authorized_chunks": auth_count, "index": INDEX_NAME}
+    except Exception:
+        return {"total_chunks": 0, "authorized_chunks": 0}
+
+
+@app.get("/api/audit")
+def api_audit(authorization: str = Header(default="")):
+    verify_token(authorization)
+    try:
+        with httpx.Client(timeout=10.0) as http:
+            resp = http.get(f"{AI_GATEWAY_URL}/v1/audit")
+            resp.raise_for_status()
+            return resp.json()
+    except Exception:
+        return {"events": []}

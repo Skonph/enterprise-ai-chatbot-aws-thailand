@@ -1,0 +1,11 @@
+# Reference production variables for full blueprint parity in AWS ap-southeast-7 (Bangkok)
+project_name             = "ent-ai-prod-th"
+aws_region               = "ap-southeast-7"
+enable_nat_gateway       = true
+enable_privatelink_ep    = true
+enable_network_firewall  = true
+enable_waf               = true
+opensearch_instance_type = "m6g.large.search"
+opensearch_az_count      = 2
+entra_tenant_id          = "YOUR_ENTRA_TENANT_ID"
+entra_client_id          = "YOUR_ENTRA_APP_CLIENT_ID"

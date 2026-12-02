@@ -1,0 +1,22 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Logging in to Amazon ECR in $AWS_DEFAULT_REGION..."
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com"
+  build:
+    commands:
+      - echo "Building ai-gateway image..."
+      - docker build -t "$ECR_AI_GATEWAY:latest" app/ai-gateway
+      - echo "Building chatbot-ui image..."
+      - docker build -t "$ECR_CHATBOT_UI:latest" app/chatbot-ui
+      - echo "Building rag-ingestor image (root context for sample-docs)..."
+      - docker build -f app/rag-ingestor/Dockerfile -t "$ECR_RAG_INGESTOR:latest" .
+  post_build:
+    commands:
+      - echo "Pushing images to ECR..."
+      - docker push "$ECR_AI_GATEWAY:latest"
+      - docker push "$ECR_CHATBOT_UI:latest"
+      - docker push "$ECR_RAG_INGESTOR:latest"
+      - echo "All 3 MVP container images pushed successfully."

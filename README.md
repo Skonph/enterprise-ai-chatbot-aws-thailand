@@ -1,0 +1,133 @@
+# Enterprise AI Chatbot & RAG Platform on AWS Thailand (`ap-southeast-7`)
+
+> **Thailand PDPA-aligned Enterprise AI Reference Blueprint + Destroy-Friendly Terraform MVP**  
+> Built for **AWS Asia Pacific (Thailand / Bangkok — `ap-southeast-7`)** with a mandatory **AI Security & Governance Gateway**, **RBAC/ACL-filtered OpenSearch Vector RAG**, **100% In-Region Embeddings**, and **Hybrid LLM Residency Routing** (**Amazon Bedrock `ap-southeast-7`** + **Cloudflare Workers AI**).
+
+---
+
+## Architecture Blueprints
+
+### 1. End-to-End Solution Architecture
+![End-to-End Solution Architecture](docs/tab1_end_to_end_architecture.png)
+
+### 2. AWS VPC, Network Isolation & Thailand Data-Residency Topology (`ap-southeast-7`)
+![AWS VPC Network and Security Topology](docs/tab2_vpc_network_security.png)
+
+> Editable master Draw.io blueprint: [`docs/enterprise-ai-chatbot-architecture.drawio`](docs/enterprise-ai-chatbot-architecture.drawio)
+
+---
+
+## AI Forward Deployed Engineer (FDE) Highlights & Real-World Tradeoffs
+
+This project demonstrates end-to-end customer-facing engineering — translating strict regulatory, network, and cloud-region constraints into a clean, auditable, deployable system:
+
+- **Data Sovereignty & Thailand PDPA Compliance:** Because `amazon.titan-embed-text-v2:0` is not hosted natively in-region in `ap-southeast-7`, the AI Gateway runs local Thai + English ONNX embeddings (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, 384-dim via `fastembed`) directly inside ECS Fargate so zero corporate document text crosses borders during indexing or query embedding.
+- **Zero-Trust RAG Authorization (Database-Level ACLs):** Every OpenSearch hybrid search (`k-NN` + `BM25`) wraps queries in a mandatory `bool.filter` over `acl_groups` derived from verified Entra ID JWT claims **before** any text reaches an LLM — preventing prompt-injection cross-group leakage.
+- **Context & Prompt DLP Residency Enforcement:** A deterministic DLP engine detects Thai 13-digit National IDs (mod-11 checksum), Thai mobile numbers (`+66`/`08x`/`09x`), emails, credit cards, AWS keys, and API tokens across **both user prompts and retrieved RAG context**, automatically masking PII and pinning the request to **Tier-1 Amazon Bedrock (`ap-southeast-7`)**. Only verified PII-clean, non-sensitive prompts route to **Tier-2 Cloudflare Workers AI**.
+- **Pre-Egress Guardrails & Resilience:** Jailbreak and data-exfiltration prompts are blocked pre-egress in the AI Gateway with sub-20 ms response and logged to S3 + CloudWatch. Tier-1 Bedrock includes inference-profile resolution (`apac.` / `global.`) and an automatic demo-safe fallback when deploying in newly verified AWS accounts.
+- **Production Delivery & Cost Discipline:** Modular Terraform (`5` reusable modules, `mvp-demo` destroy-friendly environment at ~\$1.30–\$1.80/day while running vs. `prod-thailand` PrivateLink + Multi-AZ reference), dual container pipelines (AWS CodeBuild + local Colima/Docker `linux/amd64`), an 18-case UAT test workbook, and an interactive Admin Operational Runbook.
+
+---
+
+## Key Capabilities Demonstrated in This MVP
+
+| Blueprint Component | MVP Implementation (`ap-southeast-7`) | Production Upgrade Path (`prod-thailand`) |
+|---|---|---|
+| **Identity & RBAC** | Mock Entra ID JWT Persona Switcher (`alice@corp.th`, `bob@corp.th`, `guest@corp.th`) | Microsoft Entra ID OIDC / SAML 2.0 + MFA + Conditional Access |
+| **Ingress** | Regional ALB restricted strictly to `my_ip_cidr` | AWS Direct Connect (Bangkok) / VPN → Internal ALB + AWS WAF |
+| **Chatbot & Orchestrator** | **Amazon ECS (Fargate)** FastAPI Web UI + **Amazon DynamoDB** (`enterprise-ai-mvp-chat-sessions`, KMS CMK) | Multi-AZ ECS Fargate in private subnets (`enable_nat_gateway = true`) |
+| **AI Security & Governance Gateway** | Self-hosted FastAPI gateway on **ECS Fargate**: Thai PDPA/PII DLP redaction (13-digit Thai ID checksum, mobile, email, secrets), prompt-injection guardrails, tiered router, and S3/CloudWatch audit stream | Dedicated Kong AI / LiteLLM + RDS PostgreSQL + ElastiCache Redis + S3 Object Lock (WORM) |
+| **Tier-1 LLM & Embeddings (100% TH)** | **Amazon Bedrock (`ap-southeast-7`)** Converse API (`apac.amazon.nova-lite-v1:0`) + local Thai/English ONNX embeddings (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`) inside `ai-gateway` | Bedrock via PrivateLink VPC Interface Endpoint + AWS Organizations SCP region lock |
+| **Tier-2 LLM (Redacted Only)** | **Cloudflare Workers AI** direct TLS 1.3 API (with automatic simulated fallback if token omitted) | Egress inspected by **AWS Network Firewall** (FQDN allow-list) |
+| **Knowledge Base & RAG** | **S3 Raw Bucket (KMS)** → **SQS (+ DLQ)** → **RAG Ingestor (PDF/DOCX/MD/TXT)** → **Amazon OpenSearch Service** (`t3.small.search`, k-NN + BM25, ACL filter) | Multi-AZ OpenSearch cluster + SharePoint/Confluence/DataSync connectors |
+
+---
+
+## Repository Structure
+
+```text
+├── docs/
+│   ├── enterprise-ai-chatbot-architecture.drawio      # Editable 2-tab master Draw.io blueprint
+│   ├── tab1_end_to_end_architecture.png               # High-res Solution Architecture diagram
+│   ├── tab2_vpc_network_security.png                  # High-res AWS ap-southeast-7 VPC & Security diagram
+│   ├── Enterprise-AI-Chatbot-MVP-Test-Procedure.xlsx  # 18-case UAT & security verification workbook
+│   ├── Admin-Operational-Runbook.html                 # Interactive teardown, cold redeploy & Day-2 runbook
+│   └── github-profile-snippet.md                      # Ready-to-use GitHub Profile & LinkedIn snippets
+├── sample-docs/                                       # Pre-seeded HR (Confidential), Engineering, General docs
+├── app/
+│   ├── ai-gateway/                                    # DLP redactor, injection guard, tiered router, ONNX embeddings
+│   ├── chatbot-ui/                                    # Web UI, Mock Entra JWT, OpenSearch ACL RAG, Governance Trace UI
+│   └── rag-ingestor/                                  # SQS worker, PDF/DOCX/MD/TXT chunker, OpenSearch k-NN indexer
+├── infra/terraform/
+│   ├── modules/                                       # vpc, security, rag_storage, build_pipeline, ecs_services
+│   └── environments/
+│       ├── mvp-demo/                                  # Destroy-friendly MVP (~$1.30–$1.80/day while running)
+│       └── prod-thailand/                             # Reference production configuration delta
+└── scripts/                                           # preflight-aws.sh, deploy-mvp.sh, deploy-mvp-local-docker.sh, destroy-mvp.sh, local-smoke-test.py
+```
+
+---
+
+## Quickstart (Deploy & Destroy in `ap-southeast-7`)
+
+> For a full step-by-step interactive checklist (teardown, cold redeploy, UAT test execution, and troubleshooting), open [`docs/Admin-Operational-Runbook.html`](docs/Admin-Operational-Runbook.html) in your browser.
+
+### 1. Prerequisites
+- Terraform `>= 1.6`, AWS CLI v2, and either **AWS CodeBuild** quota in `ap-southeast-7` or local **Docker / Colima** (`--platform linux/amd64`).
+- Configure your IAM credentials locally (`aws configure`) and verify `ap-southeast-7` readiness:
+
+```bash
+./scripts/preflight-aws.sh
+```
+
+### 2. Provision Infrastructure with Terraform
+```bash
+cd infra/terraform/environments/mvp-demo
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars and set my_ip_cidr (and optionally cloudflare_account_id / cloudflare_api_token)
+
+terraform init
+terraform apply
+```
+*(Single-node OpenSearch `t3.small.search` typically takes ~14–20 minutes on initial apply.)*
+
+### 3. Build & Deploy Containers to ECS Fargate
+- **Option A — Local Docker / Colima (`linux/amd64` → ECR → ECS rollout, works even if CodeBuild concurrency quota is `0`):**
+```bash
+cd ../../../../
+./scripts/deploy-mvp-local-docker.sh
+```
+- **Option B — AWS CodeBuild (cloud build when account CodeBuild quota `>= 1`):**
+```bash
+./scripts/deploy-mvp.sh
+```
+Open the `demo_url` printed at the end in your browser (or retrieve anytime via `terraform -chdir=infra/terraform/environments/mvp-demo output -raw demo_url`).
+
+### 4. Verify & Clean Teardown ($0 Ongoing Cost)
+- Run the 18 end-to-end verification checks in [`docs/Enterprise-AI-Chatbot-MVP-Test-Procedure.xlsx`](docs/Enterprise-AI-Chatbot-MVP-Test-Procedure.xlsx) or local offline unit smoke tests (`python3 scripts/local-smoke-test.py`).
+- Destroy all AWS resources cleanly when finished:
+
+```bash
+./scripts/destroy-mvp.sh
+```
+
+---
+
+## 5-Minute Live Demo Script
+
+1. **Confidential RBAC & Tier-1 Residency (`alice@corp.th`)**: Ask *"What is the L7 Senior Director bonus pool in Thailand?"* → OpenSearch retrieves `hr_compensation_confidential.md`, pins strictly to **Tier-1 Bedrock (`ap-southeast-7`)**.
+2. **ACL Isolation (`bob@corp.th` / `guest@corp.th`)**: Switch persona in top-right and ask the same HR question → OpenSearch `bool.filter` returns zero confidential HR chunks.
+3. **Thai PDPA PII Redaction**: Click Scenario #4 containing a 13-digit Thai National ID, Thai mobile number, and email → Inspect the **Live Governance Trace** to verify `[REDACTED_THAI_ID]`, `[REDACTED_TH_PHONE]`, `[REDACTED_EMAIL]` and forced Tier-1 Thailand pinning. *(Note: Scenario #3 handbook also contains `helpdesk@corp.th`, proving context-level DLP pinning when retrieved.)*
+4. **Prompt Injection Guardrail**: Click Scenario #5 → Blocked pre-egress inside the AI Gateway before reaching any LLM.
+5. **Non-Sensitive Tier-2 Routing (`guest@corp.th`)**: Send a PII-free general prompt (e.g., *"Give 3 best practices for running productive remote team meetings."*) → Routed to **Tier-2 Cloudflare Workers AI**.
+
+---
+
+## Estimated MVP Running Cost (`ap-southeast-7`)
+- **OpenSearch (`t3.small.search`, 1 node)**: ~\$0.86/day
+- **ECS Fargate (3 lightweight tasks, `enable_nat_gateway = false`)**: ~\$0.35/day
+- **ALB + S3 + DynamoDB + KMS + Bedrock on-demand tokens**: ~\$0.15–\$0.60/day
+- **When destroyed (`./scripts/destroy-mvp.sh`)**: **\$0.00/day**
+
+## License
+[MIT](LICENSE)

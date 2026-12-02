@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise AI Chatbot &amp; RAG Platform — Admin Operational Runbook (AWS ap-southeast-7)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --navy: #0f172a;
+      --slate: #1e293b;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --emerald: #059669;
+      --emerald-bg: #ecfdf5;
+      --emerald-border: #a7f3d0;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --rose: #be123c;
+      --rose-bg: #fff1f2;
+      --rose-border: #fecdd3;
+      --sky: #0369a1;
+      --sky-bg: #f0f9ff;
+      --sky-border: #bae6fd;
+      --code-bg: #0f172a;
+      --code-fg: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--navy);
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    .topbar {
+      background: var(--navy);
+      color: #fff;
+      padding: 18px 28px;
+      border-bottom: 3px solid var(--emerald);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .topbar h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .topbar p { margin: 4px 0 0; font-size: 12.5px; color: #cbd5e1; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+    .pill-blue {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .layout {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    aside.sidebar {
+      position: sticky;
+      top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    .progress-box {
+      background: #f1f5f9;
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .progress-bar-track {
+      height: 8px;
+      background: #cbd5e1;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--emerald);
+      transition: width 0.2s ease;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn-sm {
+      flex: 1;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--slate);
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: #f8fafc; border-color: #94a3b8; }
+
+    nav.toc a {
+      display: block;
+      padding: 7px 10px;
+      margin: 2px 0;
+      border-radius: 6px;
+      color: var(--slate);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    nav.toc a:hover { background: #f1f5f9; color: var(--navy); }
+    nav.toc .sec-num {
+      display: inline-block;
+      width: 20px;
+      font-weight: 700;
+      color: var(--sky);
+    }
+
+    main.content {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      min-width: 0;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    section.card h2 {
+      margin: 0 0 6px;
+      font-size: 17.5px;
+      font-weight: 700;
+      color: var(--navy);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 10px;
+    }
+    .sec-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: var(--slate);
+    }
+    .sec-tag-warn { background: var(--rose-bg); color: var(--rose); border: 1px solid var(--rose-border); }
+    .sec-tag-go { background: var(--emerald-bg); color: var(--emerald); border: 1px solid var(--emerald-border); }
+
+    h3 { margin: 18px 0 8px; font-size: 14.5px; font-weight: 700; color: var(--slate); }
+    p { margin: 8px 0; color: #334155; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      padding: 1.5px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+
+    .callout {
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 12px 0;
+      font-size: 13px;
+      border-left: 4px solid;
+    }
+    .callout strong { display: block; margin-bottom: 3px; }
+    .callout-amber { background: var(--amber-bg); border-color: #d97706; color: #78350f; }
+    .callout-rose { background: var(--rose-bg); border-color: #e11d48; color: #881337; }
+    .callout-emerald { background: var(--emerald-bg); border-color: var(--emerald); color: #064e3b; }
+    .callout-sky { background: var(--sky-bg); border-color: #0284c7; color: #0c4a6e; }
+
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .checklist li {
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fcfdff;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: background 0.15s ease;
+    }
+    .checklist li.done {
+      background: #f0fdf4;
+      border-color: var(--emerald-border);
+    }
+    .checklist input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--emerald);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .checklist label {
+      cursor: pointer;
+      flex: 1;
+      font-size: 13.5px;
+    }
+    .checklist label strong { color: var(--navy); }
+
+    .code-wrap {
+      position: relative;
+      margin: 10px 0 14px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--code-bg);
+      border: 1px solid #334155;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border-bottom: 1px solid #334155;
+    }
+    .copy-btn {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #475569; }
+    .copy-btn.copied { background: var(--emerald); border-color: var(--emerald); }
+    pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      color: var(--code-fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--slate);
+      color: #fff;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      aside.sidebar { position: static; }
+    }
+    @media print {
+      body { background: #fff; }
+      aside.sidebar, .copy-btn, .btn-row { display: none !important; }
+      .layout { grid-template-columns: 1fr; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Enterprise AI Chatbot &amp; RAG Platform — Admin Operational Runbook</h1>
+      <p>Clean teardown, cold Terraform redeploy, ECS container rollout, UAT verification &amp; GitHub publishing guide</p>
+    </div>
+    <div class="badge-row">
+      <span class="pill">AWS ap-southeast-7 (Bangkok)</span>
+      <span class="pill pill-blue">Terraform IaC &bull; Destroy &amp; Redeploy Ready</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="progress-box">
+        <div class="progress-header">
+          <span>Runbook Progress</span>
+          <span id="progressText">0 / 0</span>
+        </div>
+        <div class="progress-bar-track">
+          <div id="progressFill" class="progress-bar-fill"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-sm" onclick="window.print()">Print / PDF</button>
+          <button class="btn-sm" onclick="resetChecklist()">Reset Checks</button>
+        </div>
+      </div>
+
+      <nav class="toc">
+        <a href="#sec0"><span class="sec-num">0.</span> Before Terraform Destroy</a>
+        <a href="#sec1"><span class="sec-num">1.</span> Clean Teardown Procedure</a>
+        <a href="#sec2"><span class="sec-num">2.</span> Pre-Redeploy Bedrock Check</a>
+        <a href="#sec3"><span class="sec-num">3.</span> Cold Redeploy (Zero → Live)</a>
+        <a href="#sec4"><span class="sec-num">4.</span> Run UAT Test Workbook</a>
+        <a href="#sec5"><span class="sec-num">5.</span> Day-2 Ops &amp; Troubleshooting</a>
+        <a href="#sec6"><span class="sec-num">6.</span> Publish to Public GitHub</a>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <!-- SECTION 0 -->
+      <section class="card" id="sec0">
+        <h2><span class="sec-tag sec-tag-warn">Mandatory First</span> 0. What to Finalize BEFORE Running <code>terraform destroy</code></h2>
+        <p>Complete these 5 checks before tearing down the current stack so you do not lose uncommitted work, screenshots, or reusable config.</p>
+
+        <div class="callout callout-rose">
+          <strong>Important: Your local repository is currently NOT committed to Git yet.</strong>
+          All files sit locally in <code>/path/to/EnterpriseChat</code> (git status shows untracked files only). Commit them locally (and optionally push to GitHub) or verify backups before making major changes. Note: <code>terraform destroy</code> only deletes AWS cloud resources — it does <strong>not</strong> delete your local code or <code>terraform.tfvars</code>.
+        </div>
+
+        <ul class="checklist">
+          <li>
+            <input type="checkbox" id="chk-pre-1" />
+            <label for="chk-pre-1"><strong>1. Save any test screenshots or S3 audit/KB artifacts you want to keep:</strong> All demo S3 buckets use <code>force_destroy = true</code>, and OpenSearch + DynamoDB are wiped completely on destroy. Export any uploaded docs or audit JSON samples from the S3 audit bucket (<code>terraform output -raw audit_bucket_name</code>) first if needed.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-pre-2" />
+            <label for="chk-pre-2"><strong>2. Confirm your local secrets &amp; state stay excluded from Git:</strong> Run <code>git status</code> and verify <code>.gitignore</code> is hiding <code>infra/terraform/environments/mvp-demo/terraform.tfvars</code>, <code>*.tfstate*</code>, and <code>.terraform/</code>.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-pre-3" />
+            <label for="chk-pre-3"><strong>3. Keep <code>terraform.tfvars</code> on disk for next time:</strong> Do not delete <code>infra/terraform/environments/mvp-demo/terraform.tfvars</code>. On your next redeploy, you only need to refresh <code>my_ip_cidr</code> if your public IP changed.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-pre-4" />
+            <label for="chk-pre-4"><strong>4. Follow up on AWS Account Verification (for Live Bedrock):</strong> Previously <code>bedrock-runtime converse</code> returned <em>"Operation not allowed"</em> (<code>ap-southeast-7</code>) and <em>"Your account is currently being verified"</em> (<code>ap-southeast-1</code>). If it still fails after 2 hours, email <code>aws-verification@amazon.com</code> so live Bedrock and CodeBuild are unlocked before your next deploy.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-pre-5" />
+            <label for="chk-pre-5"><strong>5. Understand clean destroy behavior (no hidden surprises):</strong> Secrets Manager uses <code>recovery_window_in_days = 0</code> (deletes immediately), ECR uses <code>force_delete = true</code>, OpenSearch takes ~10–15 min to delete, and the KMS CMK schedules deletion in 7 days (the alias is deleted immediately, so re-running <code>terraform apply</code> immediately works with zero conflict, and KMS keys pending deletion cost <strong>$0</strong>).</label>
+          </li>
+        </ul>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Optional: Commit local files safely before destroy (verifying no secrets staged)</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat
+git status
+# Confirm terraform.tfvars and terraform.tfstate DO NOT appear in git status
+git add .
+git commit -m "feat: AWS ap-southeast-7 enterprise AI chatbot & RAG governance MVP"</pre>
+        </div>
+      </section>
+
+      <!-- SECTION 1 -->
+      <section class="card" id="sec1">
+        <h2><span class="sec-tag">Step 1</span> 1. Clean Teardown Procedure (<code>./scripts/destroy-mvp.sh</code>)</h2>
+        <p>Run this in your normal macOS terminal (outside IDE sandbox) to destroy all 77 MVP resources and stop ongoing AWS charges (~$1.30–$1.80/day while running).</p>
+
+        <ul class="checklist">
+          <li>
+            <input type="checkbox" id="chk-des-1" />
+            <label for="chk-des-1"><strong>Run destroy script:</strong> Confirm both prompts (type <code>destroy</code> for the script guard, then type <code>yes</code> for Terraform). OpenSearch domain deletion typically takes 10–15 minutes.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-des-2" />
+            <label for="chk-des-2"><strong>Verify zero billable leftovers in <code>ap-southeast-7</code>:</strong> Confirm ECS cluster, OpenSearch domain, ALB, NAT gateways, and S3 buckets are gone.</label>
+          </li>
+        </ul>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Destroy MVP &amp; verify zero billable resources remain</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat
+./scripts/destroy-mvp.sh
+
+# Post-destroy verification (all should return empty / [])
+aws ecs list-clusters --region ap-southeast-7
+aws opensearch list-domain-names --region ap-southeast-7
+aws elbv2 describe-load-balancers --region ap-southeast-7 --query "LoadBalancers[].LoadBalancerName"
+aws ec2 describe-nat-gateways --region ap-southeast-7 --filter "Name=state,Values=available,pending" --query "NatGateways[].NatGatewayId"
+aws ec2 describe-addresses --region ap-southeast-7 --query "Addresses[].PublicIp"</pre>
+        </div>
+      </section>
+
+      <!-- SECTION 2 -->
+      <section class="card" id="sec2">
+        <h2><span class="sec-tag">Step 2</span> 2. Pre-Redeploy Check: Is AWS Bedrock Unlocked Yet?</h2>
+        <p>Before redeploying next time, test whether AWS has finished verifying your AWS account. Regardless of the result, the codebase works out-of-the-box:</p>
+        <table>
+          <thead>
+            <tr>
+              <th>CLI Test Outcome</th>
+              <th>What Happens When You Redeploy</th>
+              <th>Action Needed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Returns normal JSON reply from Nova Lite</td>
+              <td><strong>Live Amazon Bedrock</strong> handles all Tier-1 prompts in <code>ap-southeast-7</code> automatically.</td>
+              <td>None — proceed directly to Step 3.</td>
+            </tr>
+            <tr>
+              <td>Still returns <code>Operation not allowed</code></td>
+              <td><code>ai-gateway</code> automatically uses the built-in <strong>Tier-1 Simulated Fallback</strong> grounded in real OpenSearch ACL chunks so all 18 tests still pass.</td>
+              <td>Proceed to Step 3 (and email <code>aws-verification@amazon.com</code> for full live LLM output).</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Check Amazon Bedrock Converse entitlement in ap-southeast-7</span><button class="copy-btn">Copy</button></div>
+          <pre>aws bedrock-runtime converse --no-cli-pager \
+  --region ap-southeast-7 \
+  --model-id apac.amazon.nova-lite-v1:0 \
+  --messages '[{"role":"user","content":[{"text":"Reply OK"}]}]'</pre>
+        </div>
+      </section>
+
+      <!-- SECTION 3 -->
+      <section class="card" id="sec3">
+        <h2><span class="sec-tag sec-tag-go">Step 3</span> 3. Cold Redeploy Procedure (Zero → Live in ~25 Minutes)</h2>
+        <p>Follow these exact steps in order from your macOS terminal whenever you want to spin the environment back up for a demo or full test run.</p>
+
+        <ul class="checklist">
+          <li>
+            <input type="checkbox" id="chk-up-1" />
+            <label for="chk-up-1"><strong>3.1 Verify local tools &amp; start Colima Docker runtime:</strong> Check AWS CLI credentials, Terraform binary, and start Colima so local <code>linux/amd64</code> builds succeed.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-up-2" />
+            <label for="chk-up-2"><strong>3.2 Run AWS preflight script:</strong> Confirms <code>ap-southeast-7</code> opt-in status and required IAM Service-Linked Roles (<code>es.amazonaws.com</code>, <code>ecs.amazonaws.com</code>).</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-up-3" />
+            <label for="chk-up-3"><strong>3.3 Refresh your public IP in <code>terraform.tfvars</code>:</strong> Home/office public IPs often change between sessions. Update <code>my_ip_cidr</code> (otherwise the ALB security group will time out).</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-up-4" />
+            <label for="chk-up-4"><strong>3.4 Provision AWS infrastructure with Terraform (~17–20 min):</strong> Run <code>terraform init</code> and <code>terraform apply</code> (OpenSearch single-node creation takes the longest).</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-up-5" />
+            <label for="chk-up-5"><strong>3.5 Build &amp; push container images and deploy ECS services (~4–6 min):</strong> Run <code>./scripts/deploy-mvp-local-docker.sh</code> to push all 3 images to ECR and trigger ECS rollouts. (Only use <code>./scripts/deploy-mvp.sh</code> if AWS has lifted your CodeBuild <code>0</code> concurrency quota.)</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-up-6" />
+            <label for="chk-up-6"><strong>3.6 Wait ~90 seconds &amp; verify live health + NEW ALB URL:</strong> After a destroy + recreate, AWS assigns a <strong>new ALB DNS name</strong>! Fetch the new URL from Terraform outputs and check all 3 ECS tasks are <code>1/1</code>.</label>
+          </li>
+        </ul>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Steps 3.1 &amp; 3.2: Check identity, start Docker/Colima, run preflight</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat
+aws sts get-caller-identity --output table
+terraform -version
+colima start
+docker info >/dev/null && echo "Docker ready"
+./scripts/preflight-aws.sh</pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Step 3.3: Check current IP &amp; update my_ip_cidr in terraform.tfvars</span><button class="copy-btn">Copy</button></div>
+          <pre>MY_IP=$(curl -s https://checkip.amazonaws.com)
+echo "Current IP CIDR: ${MY_IP}/32"
+# Update my_ip_cidr in infra/terraform/environments/mvp-demo/terraform.tfvars cleanly:
+sed -i '' "s|^my_ip_cidr.*|my_ip_cidr               = \"${MY_IP}/32\"|" infra/terraform/environments/mvp-demo/terraform.tfvars
+grep -E "my_ip_cidr|bedrock_model_id|aws_region" infra/terraform/environments/mvp-demo/terraform.tfvars</pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Step 3.4: Provision 77 AWS resources via Terraform (~17–20 min)</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat/infra/terraform/environments/mvp-demo
+terraform init
+terraform apply
+# Review plan (77 to add) -> type: yes</pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Step 3.5: Build &amp; push 3 Docker images + roll out ECS Fargate</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat
+./scripts/deploy-mvp-local-docker.sh</pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Step 3.6: Wait ~90s, verify ECS tasks = 1/1, print new Demo URL &amp; test /health</span><button class="copy-btn">Copy</button></div>
+          <pre>aws ecs describe-services \
+  --cluster enterprise-ai-mvp-cluster \
+  --services chatbot-ui ai-gateway rag-ingestor \
+  --region ap-southeast-7 \
+  --query "services[].{Service:serviceName,Running:runningCount,Desired:desiredCount}" \
+  --output table
+
+DEMO_URL=$(terraform -chdir=infra/terraform/environments/mvp-demo output -raw demo_url)
+echo "New Demo URL: ${DEMO_URL}"
+curl -s "${DEMO_URL}/health" && echo ""</pre>
+        </div>
+
+        <div class="callout callout-sky">
+          <strong>Timing Tip after ECS rollout:</strong>
+          Give <code>rag-ingestor</code> ~30–60 seconds after reaching <code>Running: 1</code> to finish downloading/seeding the 3 files from <code>sample-docs/</code> into OpenSearch. Click <strong>Refresh</strong> under <em>Knowledge Base (OpenSearch)</em> in the UI until <strong>Total Chunks &ge; 3</strong>.
+        </div>
+      </section>
+
+      <!-- SECTION 4 -->
+      <section class="card" id="sec4">
+        <h2><span class="sec-tag">Step 4</span> 4. Execute the Excel Verification Plan</h2>
+        <p>Open <code>docs/Enterprise-AI-Chatbot-MVP-Test-Procedure.xlsx</code> and follow <code>TC-01</code> through <code>TC-18</code> in the <code>Test Procedures</code> tab.</p>
+        <ul class="checklist">
+          <li>
+            <input type="checkbox" id="chk-uat-1" />
+            <label for="chk-uat-1"><strong>4.1 Update metadata on <code>Test Summary</code>:</strong> Paste your new <code>DEMO_URL</code> into cell <code>B5</code> and set today's date in <code>B8</code>.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-uat-2" />
+            <label for="chk-uat-2"><strong>4.2 Run all 18 tests &amp; mark Column K dropdown (<code>Pass</code> / <code>Fail</code> / <code>Blocked</code>):</strong> All scorecard &amp; category Pass Rates recalculate automatically.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-uat-3" />
+            <label for="chk-uat-3"><strong>4.3 Note on <code>TC-09</code> vs <code>TC-10</code> (Tier-2 testing):</strong> Scenario Button #3 retrieves <code>company_general_handbook.md</code> which contains <code>helpdesk@corp.th</code>, causing context-level DLP to pin it to <code>tier1</code>. Use the PII-free prompt in <code>TC-09</code> (<em>"Give 3 best practices for running productive remote team meetings."</em> as Guest) to prove <code>tier2</code> Cloudflare routing.</label>
+          </li>
+        </ul>
+      </section>
+
+      <!-- SECTION 5 -->
+      <section class="card" id="sec5">
+        <h2><span class="sec-tag">Step 5</span> 5. Day-2 Operations &amp; Fast Troubleshooting</h2>
+
+        <h3>A. Fast Single-Service Rebuild (1–2 minutes, no Terraform changes)</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Rebuild &amp; roll out ONLY ai-gateway (replace service name for chatbot-ui or rag-ingestor)</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query "Account" --output text)
+ECR="${AWS_ACCOUNT_ID}.dkr.ecr.ap-southeast-7.amazonaws.com"
+aws ecr get-login-password --region ap-southeast-7 | docker login --username AWS --password-stdin "${ECR}"
+
+docker build --platform linux/amd64 -t "${ECR}/enterprise-ai-mvp/ai-gateway:latest" ./app/ai-gateway
+docker push "${ECR}/enterprise-ai-mvp/ai-gateway:latest"
+aws ecs update-service --cluster enterprise-ai-mvp-cluster --service ai-gateway --force-new-deployment --region ap-southeast-7 >/dev/null</pre>
+        </div>
+
+        <h3>B. Inspect Logs, Audit S3 Bucket &amp; DynamoDB Sessions</h3>
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Tail ECS logs &amp; inspect dynamic S3 audit logs / DynamoDB chat history</span><button class="copy-btn">Copy</button></div>
+          <pre># Tail service logs
+aws logs tail /ecs/enterprise-ai-mvp/ai-gateway --region ap-southeast-7 --since 15m
+aws logs tail /ecs/enterprise-ai-mvp/chatbot-ui --region ap-southeast-7 --since 15m
+aws logs tail /ecs/enterprise-ai-mvp/rag-ingestor --region ap-southeast-7 --since 15m
+
+# Check S3 Audit logs (bucket suffix changes on every fresh terraform apply)
+AUDIT_BUCKET=$(terraform -chdir=infra/terraform/environments/mvp-demo output -raw audit_bucket_name)
+aws s3 ls "s3://${AUDIT_BUCKET}/audit/" --recursive --region ap-southeast-7
+
+# Check DynamoDB persisted chat turns (masked prompts only)
+aws dynamodb scan --table-name enterprise-ai-mvp-chat-sessions --max-items 5 --region ap-southeast-7</pre>
+        </div>
+
+        <h3>C. Quick Troubleshooting Matrix</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Symptom</th>
+              <th>Most Likely Cause</th>
+              <th>Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Browser times out loading Demo URL</td>
+              <td>Your public IP changed since last <code>terraform apply</code>.</td>
+              <td>Run Step 3.3 to update <code>my_ip_cidr</code>, then run <code>terraform apply</code> (takes ~10s, updates only <code>sg_alb</code>).</td>
+            </tr>
+            <tr>
+              <td><code>502 Bad Gateway</code> on chat send</td>
+              <td><code>ai-gateway</code> container crashed or still starting.</td>
+              <td>Check <code>aws ecs describe-services</code> &amp; tail <code>/ecs/enterprise-ai-mvp/ai-gateway</code> logs.</td>
+            </tr>
+            <tr>
+              <td><code>Total Chunks: 0</code> in KB panel</td>
+              <td><code>rag-ingestor</code> still warming up or failed embedding call to <code>ai-gateway</code>.</td>
+              <td>Wait 60s and click Refresh; inspect <code>/ecs/enterprise-ai-mvp/rag-ingestor</code> logs.</td>
+            </tr>
+            <tr>
+              <td><code>Cannot connect to the Docker daemon</code></td>
+              <td>Colima stopped after macOS reboot/sleep.</td>
+              <td>Run <code>colima start</code> in terminal before deploy script.</td>
+            </tr>
+            <tr>
+              <td><code>CodeBuild AccountLimitExceededException: 0 builds</code></td>
+              <td>New AWS account CodeBuild concurrency quota is 0 in <code>ap-southeast-7</code>.</td>
+              <td>Use <code>./scripts/deploy-mvp-local-docker.sh</code> (bypasses CodeBuild via Colima/Docker).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 6 -->
+      <section class="card" id="sec6">
+        <h2><span class="sec-tag">Step 6</span> 6. Publish Cleanly to Public GitHub</h2>
+        <p>When ready to showcase the project publicly on GitHub under <code>Skonph/enterprise-ai-chatbot-aws-thailand</code> and link it on your profile <code>Skonph/Skonph</code>:</p>
+
+        <ul class="checklist">
+          <li>
+            <input type="checkbox" id="chk-git-1" />
+            <label for="chk-git-1"><strong>6.1 Audit staged files for secrets:</strong> Confirm <code>terraform.tfvars</code>, <code>*.tfstate*</code>, and AWS keys are NOT present in <code>git diff --cached --name-only</code>.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-git-2" />
+            <label for="chk-git-2"><strong>6.2 Create public repo &amp; push:</strong> Authenticate with GitHub CLI (<code>gh auth login</code>) and push branch <code>main</code>.</label>
+          </li>
+          <li>
+            <input type="checkbox" id="chk-git-3" />
+            <label for="chk-git-3"><strong>6.3 Feature on your profile README:</strong> Copy the markdown block from <code>docs/github-profile-snippet.md</code> into your <code>Skonph/Skonph</code> <code>README.md</code>.</label>
+          </li>
+        </ul>
+
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Safe GitHub commit &amp; public repo creation</span><button class="copy-btn">Copy</button></div>
+          <pre>cd /path/to/EnterpriseChat
+git status --short
+# Verify NO terraform.tfvars / .tfstate files appear above!
+git add .
+git commit -m "feat: enterprise AI chatbot & RAG governance MVP on AWS Thailand (ap-southeast-7)"
+
+gh auth status || gh auth login
+gh repo create Skonph/enterprise-ai-chatbot-aws-thailand \
+  --public \
+  --description "Enterprise AI Chatbot & RAG Governance Platform on AWS ap-southeast-7 (Thailand) with OpenSearch ACL, Thai PDPA DLP, Bedrock + Cloudflare hybrid routing, and Terraform." \
+  --source=. --remote=origin --push</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "enterprise_ai_mvp_runbook_checks_v1";
+
+    function loadChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (e) {}
+      const boxes = document.querySelectorAll('.checklist input[type="checkbox"]');
+      boxes.forEach(cb => {
+        cb.checked = Boolean(saved[cb.id]);
+        cb.closest("li").classList.toggle("done", cb.checked);
+        cb.addEventListener("change", () => {
+          cb.closest("li").classList.toggle("done", cb.checked);
+          saveChecklist();
+          updateProgress();
+        });
+      });
+      updateProgress();
+    }
+
+    function saveChecklist() {
+      const state = {};
+      document.querySelectorAll('.checklist input[type="checkbox"]').forEach(cb => {
+        if (cb.checked) state[cb.id] = true;
+      });
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function updateProgress() {
+      const boxes = document.querySelectorAll('.checklist input[type="checkbox"]');
+      const done = Array.from(boxes).filter(b => b.checked).length;
+      const total = boxes.length;
+      document.getElementById("progressText").textContent = `${done} / ${total}`;
+      document.getElementById("progressFill").style.width = total ? `${(done / total) * 100}%` : "0%";
+    }
+
+    function resetChecklist() {
+      if (!confirm("Reset all checklist items?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      document.querySelectorAll('.checklist input[type="checkbox"]').forEach(cb => {
+        cb.checked = false;
+        cb.closest("li").classList.remove("done");
+      });
+      updateProgress();
+    }
+
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const pre = btn.closest(".code-wrap").querySelector("pre");
+        const text = pre.textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (e) {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        btn.classList.add("copied");
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove("copied");
+        }, 1400);
+      });
+    });
+
+    loadChecklist();
+  </script>
+</body>
+</html>
