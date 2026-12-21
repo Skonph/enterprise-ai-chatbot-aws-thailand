@@ -32,11 +32,12 @@ resource "aws_service_discovery_service" "aigw" {
 
 # Regional ALB in ap-southeast-7 restricted to var.my_ip_cidr via SG-ALB
 resource "aws_lb" "app" {
-  name               = substr("${var.project_name}-alb", 0, 32)
-  internal           = false
-  load_balancer_type = "application"
-  security_groups    = [var.sg_alb_id]
-  subnets            = var.public_subnet_ids
+  name                       = substr("${var.project_name}-alb", 0, 32)
+  internal                   = false
+  load_balancer_type         = "application"
+  drop_invalid_header_fields = true
+  security_groups            = [var.sg_alb_id]
+  subnets                    = var.public_subnet_ids
 }
 
 resource "aws_lb_target_group" "chatbot" {

@@ -6,7 +6,7 @@ resource "random_id" "suffix" {
 
 resource "aws_ecr_repository" "ai_gateway" {
   name                 = "${var.project_name}/ai-gateway"
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
   force_delete         = true
 
   image_scanning_configuration {
@@ -16,7 +16,7 @@ resource "aws_ecr_repository" "ai_gateway" {
 
 resource "aws_ecr_repository" "chatbot_ui" {
   name                 = "${var.project_name}/chatbot-ui"
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
   force_delete         = true
 
   image_scanning_configuration {
@@ -26,7 +26,7 @@ resource "aws_ecr_repository" "chatbot_ui" {
 
 resource "aws_ecr_repository" "rag_ingestor" {
   name                 = "${var.project_name}/rag-ingestor"
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
   force_delete         = true
 
   image_scanning_configuration {
