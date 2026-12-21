@@ -68,8 +68,10 @@ jobs:
             --bundle "${BUNDLE}" \
             "${TAR}"
           tar -xzf "${TAR}" -C "${RUNNER_TEMP}" trivy
-          "${RUNNER_TEMP}/trivy" config --severity HIGH --exit-code 0 --format table infra/terraform app
-          "${RUNNER_TEMP}/trivy" config --severity CRITICAL --exit-code 1 --format table infra/terraform app
+          "${RUNNER_TEMP}/trivy" config --severity HIGH --exit-code 0 --format table infra/terraform
+          "${RUNNER_TEMP}/trivy" config --severity HIGH --exit-code 0 --format table app
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL --exit-code 1 --format table infra/terraform
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL --exit-code 1 --format table app
 
       - name: Run local smoke & grey-box pen-test suite
         run: |
