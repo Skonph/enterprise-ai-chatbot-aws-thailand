@@ -1,0 +1,9 @@
+# Narrow, time-bounded Trivy IaC exceptions for mvp-demo Terraform only.
+# Tracked under Sprint 4 production unification (SAR-2026-1221-001 / F-05b, F-06).
+# Must be removed once production ALB enforces HTTPS/TLS 1.2+ and egress uses VPC Endpoints / Network Firewall.
+
+# HTTP-only ALB listener in mvp-demo environment
+AVD-AWS-0054 exp:2027-03-31
+
+# Unrestricted 0.0.0.0/0 egress on mvp-demo SGs without NAT Gateway
+AVD-AWS-0104 exp:2027-03-31

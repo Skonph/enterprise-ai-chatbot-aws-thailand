@@ -40,11 +40,17 @@ jobs:
           tar -xzf "${TAR}" -C "${RUNNER_TEMP}" gitleaks
           "${RUNNER_TEMP}/gitleaks" detect --source . --verbose --redact --no-banner
 
-      - name: Install dependencies for tests & Bandit SAST
-        run: python3 -m pip install bandit==1.9.4 fastapi PyJWT httpx
+      - name: Install dependencies for tests, Bandit SAST & pip-audit SCA
+        run: python3 -m pip install --upgrade "setuptools>=84.1.0" bandit==1.9.4 pip-audit==2.9.0 fastapi PyJWT httpx python-multipart
 
       - name: Run Bandit Python SAST (medium+ severity/confidence)
         run: bandit -r app scripts -ll -ii -q
+
+      - name: Run pip-audit Python SCA across service requirements
+        run: |
+          pip-audit -r app/chatbot-ui/requirements.txt
+          pip-audit -r app/rag-ingestor/requirements.txt
+          pip-audit -r app/ai-gateway/requirements.txt
 
       - name: Install Sigstore Cosign (for Trivy binary signature check)
         uses: sigstore/cosign-installer@v3
@@ -68,9 +74,9 @@ jobs:
             --bundle "${BUNDLE}" \
             "${TAR}"
           tar -xzf "${TAR}" -C "${RUNNER_TEMP}" trivy
-          # Full advisory report for mvp-demo Terraform (tracks AWS-0054/AWS-0104 for Sprint 4 prod hardening)
-          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 0 --format table infra/terraform
-          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 0 --format table app
+          # Enforced Trivy IaC gate (narrow time-bounded .trivyignore tracks mvp-demo AVD-AWS-0054 / AVD-AWS-0104 for Sprint 4)
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore --format table infra/terraform
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore --format table app
 
       - name: Run local smoke & grey-box pen-test suite
         run: |

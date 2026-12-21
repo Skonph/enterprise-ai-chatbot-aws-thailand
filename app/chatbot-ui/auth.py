@@ -15,6 +15,15 @@ JWT_ALG = "HS256"
 EXPECTED_JWT_ISSUER = os.getenv("JWT_ISSUER", "https://mock-entra.corp.th/oidc/v2.0")
 
 
+def is_mock_auth_allowed() -> bool:
+    """Disable passwordless mock Entra ID auth in production or when real OIDC mode is enabled."""
+    env_mode = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).strip().lower()
+    auth_mode = os.getenv("AUTH_MODE", "").strip().lower()
+    if env_mode in ("prod", "production") or auth_mode == "oidc":
+        return False
+    return True
+
+
 def _resolve_jwt_secret() -> str:
     env_mode = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).strip().lower()
     secret = os.getenv("JWT_SECRET", "").strip()
@@ -59,6 +68,8 @@ def list_personas() -> List[Dict[str, Any]]:
 
 
 def issue_mock_entra_token(email: str) -> Dict[str, Any]:
+    if not is_mock_auth_allowed():
+        raise HTTPException(status_code=403, detail="Mock login disabled in production")
     persona = DEMO_PERSONAS.get(email)
     if not persona:
         raise HTTPException(status_code=404, detail=f"Unknown demo persona: {email}")
@@ -72,7 +83,7 @@ def issue_mock_entra_token(email: str) -> Dict[str, Any]:
         "iat": now,
         "exp": now + 86400,
     }
-    token = jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALG)
+    token = jwt.encode(payload, _resolve_jwt_secret(), algorithm=JWT_ALG)
     return {"access_token": token, "token_type": "Bearer", "user": persona}
 
 

@@ -3,6 +3,7 @@ Enterprise AI Chatbot Web App & RAG Orchestrator (FastAPI) running on ECS Fargat
 """
 
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -16,7 +17,12 @@ from fastapi.staticfiles import StaticFiles
 from opensearchpy import OpenSearch
 from pydantic import BaseModel
 
-from auth import issue_mock_entra_token, list_personas, verify_token
+from auth import is_mock_auth_allowed, issue_mock_entra_token, list_personas, verify_token
+
+UPLOAD_ALLOWED_GROUPS = {"hr-confidential", "engineering", "kb-admin"}
+AUDIT_ALLOWED_GROUPS = {"security-auditor", "admin"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+ALLOWED_UPLOAD_EXTENSIONS = {".md", ".txt", ".pdf", ".docx", ".csv", ".json"}
 
 AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-7")
 AI_GATEWAY_URL = os.getenv("AI_GATEWAY_URL", "http://ai-gateway.enterprise-ai.local:8000")
@@ -122,11 +128,15 @@ def index():
 
 @app.get("/api/auth/personas")
 def api_personas():
+    if not is_mock_auth_allowed():
+        raise HTTPException(status_code=403, detail="Mock login disabled in production")
     return {"personas": list_personas()}
 
 
 @app.post("/api/auth/login")
 def api_login(req: LoginRequest):
+    if not is_mock_auth_allowed():
+        raise HTTPException(status_code=403, detail="Mock login disabled in production")
     return issue_mock_entra_token(req.email)
 
 
@@ -222,11 +232,26 @@ async def api_upload_doc(
     authorization: str = Header(default=""),
 ):
     claims = verify_token(authorization)
+    if not (set(claims.get("groups", [])) & UPLOAD_ALLOWED_GROUPS):
+        raise HTTPException(status_code=403, detail="Insufficient group privileges for document upload")
     if not KB_BUCKET:
         raise HTTPException(status_code=500, detail="KB_BUCKET not configured")
 
+    raw_name = os.path.basename((file.filename or "").replace("\\", "/")).strip()
+    if not raw_name or raw_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    _, ext = os.path.splitext(raw_name)
+    if ext.lower() not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported file extension: {ext or 'none'}")
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", raw_name)
+
     content = await file.read()
-    key = f"uploads/{int(time.time())}_{file.filename}"
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"Uploaded file exceeds maximum size ({MAX_UPLOAD_BYTES} bytes)")
+
+    key = f"uploads/{int(time.time())}_{safe_name}"
     s3 = boto3.client("s3", region_name=AWS_REGION)
     s3.put_object(
         Bucket=KB_BUCKET,
@@ -265,7 +290,9 @@ def api_kb_stats(authorization: str = Header(default="")):
 
 @app.get("/api/audit")
 def api_audit(authorization: str = Header(default="")):
-    verify_token(authorization)
+    claims = verify_token(authorization)
+    if not (set(claims.get("groups", [])) & AUDIT_ALLOWED_GROUPS):
+        raise HTTPException(status_code=403, detail="Audit log access requires security-auditor or admin group")
     try:
         with httpx.Client(timeout=10.0) as http:
             resp = http.get(f"{AI_GATEWAY_URL}/v1/audit")

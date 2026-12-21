@@ -81,7 +81,7 @@ def test_tiered_router():
         [{"role": "user", "content": "What is the bonus pool?"}],
         system_prompt="AUTHORIZED CONTEXT:\n[Source: hr.md]\nBonus 25%",
         region="ap-southeast-7",
-        model_id="apac.amazon.nova-lite-v1:0",
+        model_id="amazon.nova-lite-v1:0",
         reason="Operation not allowed",
     )
     assert "[SIMULATED Tier-1 Amazon Bedrock" in fb_rag
@@ -93,7 +93,7 @@ def test_tiered_router():
         [{"role": "user", "content": "What is the bonus pool?"}],
         system_prompt="No matching authorized documents were retrieved.",
         region="ap-southeast-7",
-        model_id="apac.amazon.nova-lite-v1:0",
+        model_id="amazon.nova-lite-v1:0",
         reason="Operation not allowed",
     )
     assert "[SIMULATED Tier-1 Amazon Bedrock" in fb_no_rag
