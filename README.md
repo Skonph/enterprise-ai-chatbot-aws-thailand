@@ -129,5 +129,10 @@ Open the `demo_url` printed at the end in your browser (or retrieve anytime via 
 - **ALB + S3 + DynamoDB + KMS + Bedrock on-demand tokens**: ~\$0.15–\$0.60/day
 - **When destroyed (`./scripts/destroy-mvp.sh`)**: **\$0.00/day**
 
+## Security, Roadmap & Commercial Support
+- **Security Policy (CVD):** [`SECURITY.md`](SECURITY.md) — Private vulnerability reporting, safe harbor & production checklist
+- **R&D Roadmap:** [`ROADMAP.md`](ROADMAP.md) — Canonical `thai-ai-gateway:1.4.0` unification & `v2.0` Zero-Trust RAG
+- **Commercial Deployment & Audits:** [`SERVICES.md`](SERVICES.md) — AWS `ap-southeast-7` enterprise sprints & retainers
+
 ## License
 [MIT](LICENSE)
