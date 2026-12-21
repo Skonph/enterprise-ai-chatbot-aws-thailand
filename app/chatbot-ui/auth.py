@@ -10,8 +10,24 @@ from typing import Any, Dict, List
 import jwt
 from fastapi import HTTPException
 
-JWT_SECRET = os.getenv("JWT_SECRET", "mvp-demo-entra-mock-secret-change-in-prod")
+_DEFAULT_DEMO_SECRET = "mvp-demo-entra-mock-secret-change-in-prod"
 JWT_ALG = "HS256"
+EXPECTED_JWT_ISSUER = os.getenv("JWT_ISSUER", "https://mock-entra.corp.th/oidc/v2.0")
+
+
+def _resolve_jwt_secret() -> str:
+    env_mode = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).strip().lower()
+    secret = os.getenv("JWT_SECRET", "").strip()
+    if env_mode in ("prod", "production"):
+        if not secret or secret == _DEFAULT_DEMO_SECRET:
+            raise RuntimeError(
+                "JWT_SECRET must be set to a strong non-default value when APP_ENV=production"
+            )
+        return secret
+    return secret or _DEFAULT_DEMO_SECRET
+
+
+JWT_SECRET = _resolve_jwt_secret()
 
 DEMO_PERSONAS: Dict[str, Dict[str, Any]] = {
     "alice@corp.th": {
@@ -65,6 +81,14 @@ def verify_token(authorization: str) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Missing Bearer token")
     token = authorization.split(" ", 1)[1].strip()
     try:
-        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALG], options={"verify_iss": False})
+        return jwt.decode(
+            token,
+            _resolve_jwt_secret(),
+            algorithms=[JWT_ALG],
+            issuer=EXPECTED_JWT_ISSUER,
+            options={"verify_iss": True, "require": ["exp", "sub", "iss"]},
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail=f"Invalid token: {exc}")

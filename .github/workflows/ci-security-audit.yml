@@ -1,0 +1,77 @@
+name: EnterpriseChat Security Audit CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  va-and-pentest:
+    name: Secrets (gitleaks), SAST (bandit), IaC (trivy) & Pen-Test Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install and run gitleaks CLI (pinned v8.21.2 + SHA-256 verified)
+        env:
+          GITLEAKS_VERSION: "8.21.2"
+          GITLEAKS_SHA256: "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba"
+        shell: bash
+        run: |
+          TAR="${RUNNER_TEMP}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --proto '=https' --tlsv1.2 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            -o "${TAR}"
+          echo "${GITLEAKS_SHA256}  ${TAR}" | sha256sum -c -
+          tar -xzf "${TAR}" -C "${RUNNER_TEMP}" gitleaks
+          "${RUNNER_TEMP}/gitleaks" detect --source . --verbose --redact --no-banner
+
+      - name: Install dependencies for tests & Bandit SAST
+        run: python3 -m pip install bandit==1.9.4 fastapi PyJWT httpx
+
+      - name: Run Bandit Python SAST (medium+ severity/confidence)
+        run: bandit -r app scripts -ll -ii -q
+
+      - name: Install Sigstore Cosign (for Trivy binary signature check)
+        uses: sigstore/cosign-installer@v3
+
+      - name: Trivy IaC Config Scan (Terraform & Dockerfiles, v0.69.3 Cosign-verified)
+        env:
+          TRIVY_VERSION: "0.69.3"
+        shell: bash
+        run: |
+          TAR="${RUNNER_TEMP}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          BUNDLE="${TAR}.sigstore.json"
+          curl -fsSL --proto '=https' --tlsv1.2 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            -o "${TAR}"
+          curl -fsSL --proto '=https' --tlsv1.2 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz.sigstore.json" \
+            -o "${BUNDLE}"
+          cosign verify-blob \
+            --certificate-identity-regexp 'https://github\.com/aquasecurity/' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            --bundle "${BUNDLE}" \
+            "${TAR}"
+          tar -xzf "${TAR}" -C "${RUNNER_TEMP}" trivy
+          "${RUNNER_TEMP}/trivy" config --severity HIGH --exit-code 0 --format table infra/terraform app
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL --exit-code 1 --format table infra/terraform app
+
+      - name: Run local smoke & grey-box pen-test suite
+        run: |
+          python3 scripts/local-smoke-test.py
+          python3 -m unittest discover -s tests -v
