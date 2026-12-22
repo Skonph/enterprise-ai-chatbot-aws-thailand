@@ -326,7 +326,7 @@
   <header class="topbar">
     <div>
       <h1>Enterprise AI Chatbot &amp; RAG Platform — Admin Operational Runbook</h1>
-      <p>Clean teardown, cold Terraform redeploy, ECS container rollout, UAT verification &amp; GitHub publishing guide</p>
+      <p>Clean teardown, cold Terraform redeploy, ECS container rollout, UAT compliance attestation &amp; incident response guide</p>
     </div>
     <div class="badge-row">
       <span class="pill">AWS ap-southeast-7 (Bangkok)</span>
@@ -357,11 +357,10 @@
         <a href="#sec3"><span class="sec-num">3.</span> Cold Redeploy (Zero → Live)</a>
         <a href="#sec4"><span class="sec-num">4.</span> Run UAT Test Workbook</a>
         <a href="#sec5"><span class="sec-num">5.</span> Day-2 Ops &amp; Troubleshooting</a>
-        <a href="#sec6"><span class="sec-num">6.</span> Publish to Public GitHub</a>
-        <a href="#sec7"><span class="sec-num">7.</span> Gateway v1.4.1 &amp; Secret Rotation</a>
-        <a href="#sec8"><span class="sec-num">8.</span> Prod Go-Live Gate (prod-thailand)</a>
-        <a href="#sec9"><span class="sec-num">9.</span> Compliance Attestation &amp; UAT Pack</a>
-        <a href="#sec10"><span class="sec-num">10.</span> Incident Response &amp; 72h PDPC SLA</a>
+        <a href="#sec6"><span class="sec-num">6.</span> Gateway v1.4.1 &amp; Secret Rotation</a>
+        <a href="#sec7"><span class="sec-num">7.</span> Prod Go-Live Gate (prod-thailand)</a>
+        <a href="#sec8"><span class="sec-num">8.</span> Compliance Attestation &amp; UAT Pack</a>
+        <a href="#sec9"><span class="sec-num">9.</span> Incident Response &amp; 72h PDPC SLA</a>
       </nav>
     </aside>
 
@@ -370,11 +369,6 @@
       <section class="card" id="sec0">
         <h2><span class="sec-tag sec-tag-warn">Mandatory First</span> 0. What to Finalize BEFORE Running <code>terraform destroy</code></h2>
         <p>Complete these 5 checks before tearing down the current stack so you do not lose uncommitted work, screenshots, or reusable config.</p>
-
-        <div class="callout callout-rose">
-          <strong>Important: Your local repository is currently NOT committed to Git yet.</strong>
-          All files sit locally in <code>/path/to/EnterpriseChat</code> (git status shows untracked files only). Commit them locally (and optionally push to GitHub) or verify backups before making major changes. Note: <code>terraform destroy</code> only deletes AWS cloud resources — it does <strong>not</strong> delete your local code or <code>terraform.tfvars</code>.
-        </div>
 
         <ul class="checklist">
           <li>
@@ -663,43 +657,7 @@ aws dynamodb scan --table-name enterprise-ai-mvp-chat-sessions --max-items 5 --r
 
       <!-- SECTION 6 -->
       <section class="card" id="sec6">
-        <h2><span class="sec-tag">Step 6</span> 6. Publish Cleanly to Public GitHub</h2>
-        <p>When ready to showcase the project publicly on GitHub under <code>Skonph/enterprise-ai-chatbot-aws-thailand</code> and link it on your profile <code>Skonph/Skonph</code>:</p>
-
-        <ul class="checklist">
-          <li>
-            <input type="checkbox" id="chk-git-1" />
-            <label for="chk-git-1"><strong>6.1 Audit staged files for secrets:</strong> Confirm <code>terraform.tfvars</code>, <code>*.tfstate*</code>, and AWS keys are NOT present in <code>git diff --cached --name-only</code>.</label>
-          </li>
-          <li>
-            <input type="checkbox" id="chk-git-2" />
-            <label for="chk-git-2"><strong>6.2 Create public repo &amp; push:</strong> Authenticate with GitHub CLI (<code>gh auth login</code>) and push branch <code>main</code>.</label>
-          </li>
-          <li>
-            <input type="checkbox" id="chk-git-3" />
-            <label for="chk-git-3"><strong>6.3 Feature on your profile README:</strong> Copy the markdown block from <code>docs/github-profile-snippet.md</code> into your <code>Skonph/Skonph</code> <code>README.md</code>.</label>
-          </li>
-        </ul>
-
-        <div class="code-wrap">
-          <div class="code-head"><span>zsh — Safe GitHub commit &amp; public repo creation</span><button class="copy-btn">Copy</button></div>
-          <pre>cd /path/to/EnterpriseChat
-git status --short
-# Verify NO terraform.tfvars / .tfstate files appear above!
-git add .
-git commit -m "feat: enterprise AI chatbot & RAG governance MVP on AWS Thailand (ap-southeast-7)"
-
-gh auth status || gh auth login
-gh repo create Skonph/enterprise-ai-chatbot-aws-thailand \
-  --public \
-  --description "Enterprise AI Chatbot & RAG Governance Platform on AWS ap-southeast-7 (Thailand) with OpenSearch ACL, Thai PDPA DLP, Bedrock + Cloudflare hybrid routing, and Terraform." \
-  --source=. --remote=origin --push</pre>
-        </div>
-      </section>
-
-      <!-- SECTION 7 -->
-      <section class="card" id="sec7">
-        <h2><span class="sec-tag sec-tag-go">Step 7</span> 7. Canonical <code>thai-ai-gateway v1.4.1</code> Integration &amp; 90-Day Secret Rotation</h2>
+        <h2><span class="sec-tag sec-tag-go">Step 6</span> 6. Canonical <code>thai-ai-gateway v1.4.1</code> Integration &amp; 90-Day Secret Rotation</h2>
         <p>The legacy <code>app/ai-gateway/</code> stub is retired. All chat completions (<code>/v1/chat/completions</code>), embeddings (<code>/v1/embeddings</code>), and compliance audit queries (<code>/v1/admin/compliance/traffic-logs</code>) route exclusively through signed <strong><code>ghcr.io/skonph/thai-ai-gateway:1.4.1</code></strong>.</p>
         <table>
           <thead><tr><th>Secret Name (KMS CMK Encrypted)</th><th>ECS Injection</th><th>Rotation Cadence</th><th>Zero-Downtime Rollout</th></tr></thead>
@@ -711,9 +669,9 @@ gh repo create Skonph/enterprise-ai-chatbot-aws-thailand \
         </table>
       </section>
 
-      <!-- SECTION 8 -->
-      <section class="card" id="sec8">
-        <h2><span class="sec-tag sec-tag-go">Step 8</span> 8. Production Go-Live Hardening Gate (<code>prod-thailand</code>)</h2>
+      <!-- SECTION 7 -->
+      <section class="card" id="sec7">
+        <h2><span class="sec-tag sec-tag-go">Step 7</span> 7. Production Go-Live Hardening Gate (<code>prod-thailand</code>)</h2>
         <p>Production deployments MUST target <code>infra/terraform/environments/prod-thailand/</code>, which passes Cosign-verified <code>trivy config</code> in CI with <strong>zero <code>.trivyignore</code> exceptions</strong>.</p>
         <ul class="checklist">
           <li><input type="checkbox" id="chk-prod-1" /><label for="chk-prod-1"><strong>EC-F-01 Closed:</strong> <code>AI_GATEWAY_VIRTUAL_KEY</code> &amp; <code>AI_GATEWAY_ADMIN_KEY</code> injected via KMS Secrets Manager <code>secrets[].valueFrom</code> (30-day recovery window).</label></li>
@@ -724,9 +682,9 @@ gh repo create Skonph/enterprise-ai-chatbot-aws-thailand \
         </ul>
       </section>
 
-      <!-- SECTION 9 -->
-      <section class="card" id="sec9">
-        <h2><span class="sec-tag">Step 9</span> 9. UAT Execution &amp; Compliance Attestation Evidence Pack</h2>
+      <!-- SECTION 8 -->
+      <section class="card" id="sec8">
+        <h2><span class="sec-tag">Step 8</span> 8. UAT Execution &amp; Compliance Attestation Evidence Pack</h2>
         <p>The committed workbook <code>docs/Enterprise-AI-Chatbot-MVP-Test-Procedure.xlsx</code> (<code>v2.0.0</code>, 30 cases <code>EC-01</code>–<code>EC-30</code>, 5 tabs) stays a clean <code>Not Run</code> template in Git. Generate a dated, hydrated auditor bundle before Go-Live:</p>
         <div class="code-wrap">
           <div class="code-head"><span>zsh — Hydrate UAT workbook &amp; produce SHA256SUMS auditor bundle (outside Git)</span><button class="copy-btn">Copy</button></div>
@@ -740,9 +698,9 @@ gh repo create Skonph/enterprise-ai-chatbot-aws-thailand \
         <p>Complete all rows marked <code>Not Run — Live AWS Required</code> against the live <code>ap-southeast-7</code> stack, record 4-role SoD sign-offs (QA/UAT Lead, Security Assessor, DPO/Compliance Officer, Release Approver), and pair with <code>thai-ai-gateway</code> signed 7-framework compliance reports.</p>
       </section>
 
-      <!-- SECTION 10 -->
-      <section class="card" id="sec10">
-        <h2><span class="sec-tag sec-tag-warn">Step 10</span> 10. Incident Response &amp; 72-Hour PDPC Breach SLA</h2>
+      <!-- SECTION 9 -->
+      <section class="card" id="sec9">
+        <h2><span class="sec-tag sec-tag-warn">Step 9</span> 9. Incident Response &amp; 72-Hour PDPC Breach SLA</h2>
         <table>
           <thead><tr><th>Timeline</th><th>Mandatory Action</th><th>Owner</th></tr></thead>
           <tbody>
