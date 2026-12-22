@@ -69,6 +69,12 @@ class TestUatAttestationExporter(unittest.TestCase):
             s4_xml = zf.read("xl/worksheets/sheet4.xml").decode("utf-8")
             self.assertIn("amazon.nova-lite-v1:0", s4_xml)
             self.assertNotIn("apac.amazon.nova-lite-v1:0", s4_xml)
+            self.assertIn("ghcr.io/&lt;org&gt;/thai-ai-gateway:&lt;tag&gt;", s4_xml)
+            for name in zf.namelist():
+                if name.endswith(".xml"):
+                    content = zf.read(name).decode("utf-8")
+                    self.assertNotIn("ghcr.io/skonph/", content, f"Hardcoded org image found in {name}")
+                    self.assertNotIn("github.com/Skonph/", content, f"Hardcoded org URL found in {name}")
 
     def test_hydrate_mode_and_sha256_bundle(self) -> None:
         exp = _load_exporter()

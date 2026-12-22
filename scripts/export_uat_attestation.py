@@ -32,7 +32,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKBOOK_VERSION = "2.0.0"
-GATEWAY_IMAGE = "ghcr.io/skonph/thai-ai-gateway:1.4.1"
+GATEWAY_IMAGE = "ghcr.io/<org>/thai-ai-gateway:<tag>"
 AUDIT_REF = "SAR-EC-2026-1222-001"
 BEDROCK_MODEL = "amazon.nova-lite-v1:0"
 
@@ -135,7 +135,7 @@ TEST_CASES: List[Tuple[str, ...]] = [
      "OWASP API5; CCA B.E. 2560; OWASP API8", "test_s4_canonical_gateway_v141_contract_and_audit_fail_closed", "CI unittest log", "Mandatory", "auto_ci"),
     ("EC-24", "Gateway Contract", "Canonical thai-ai-gateway v1.4.1 Headers & Payload", "P0", "Unit / API",
      "chatbot-ui & rag-ingestor", "1. Verify Bearer virtual key, model=auto, rag_chunks, acl_groups, system_prompt on chat & embeddings",
-     "100% contract parity with canonical ghcr.io/skonph/thai-ai-gateway:1.4.1.",
+     "100% contract parity with canonical thai-ai-gateway (v1.4.1+).",
      "PDPA B.E. 2562; OWASP LLM01; OWASP LLM02; ISO 42001", "test_s4_canonical_gateway_v141_contract_and_audit_fail_closed", "CI unittest log", "Mandatory", "auto_ci"),
     ("EC-25", "Container Hardening", "Non-Root UID 10001 & Legacy Stub Retired (DS-0002 / EC-F-05)", "P0", "Trivy / Static",
      "Active Dockerfiles + retired app/ai-gateway", "1. Verify trivy config app (no ignores) & confirm app/ai-gateway absent",
@@ -315,6 +315,7 @@ def generate_workbook(
     mode: str = "template",
     ci_run: str = "Pending",
     audit_json_path: Path | None = None,
+    gateway_image: str = GATEWAY_IMAGE,
 ) -> Dict[str, object]:
     is_hydrate = mode == "hydrate"
     git = _git_info()
@@ -329,12 +330,12 @@ def generate_workbook(
     # Sheet 1: Executive Summary
     s1_rows: List[Tuple[List[Tuple[object, int, bool]], float | None]] = [
         ([("Enterprise AI Chatbot & RAG Platform — Compliance Attestation UAT", 1, False), ("", 1, False), ("", 1, False), ("", 1, False), ("", 1, False)], 30),
-        ([(f"Workbook v{WORKBOOK_VERSION} | AWS ap-southeast-7 (Bangkok) | {GATEWAY_IMAGE} | Ref: {AUDIT_REF}", 2, False), ("", 2, False), ("", 2, False), ("", 2, False), ("", 2, False)], 20),
+        ([(f"Workbook v{WORKBOOK_VERSION} | AWS ap-southeast-7 (Bangkok) | {gateway_image} | Ref: {AUDIT_REF}", 2, False), ("", 2, False), ("", 2, False), ("", 2, False), ("", 2, False)], 20),
         ([("", 0, False)], 10),
         ([("RUN METADATA", 3, False), ("", 3, False), ("", 3, False), ("", 3, False), ("", 3, False)], 22),
         ([("Target Environment", 7, False), ("mvp-demo / prod-thailand" if not is_hydrate else "CI Hydrated Snapshot", 5, False), ("", 5, False), ("Workbook Mode", 7, False), (mode.upper(), 6, False)], 20),
         ([("Git Branch / Commit", 7, False), (f"{git['branch']} @ {git['sha']}", 5, False), ("", 5, False), ("Timestamp (UTC)", 7, False), (now_iso, 6, False)], 20),
-        ([("Canonical Gateway Image", 7, False), (GATEWAY_IMAGE, 5, False), ("", 5, False), ("GitHub Actions CI Run", 7, False), (ci_run, 6, False)], 20),
+        ([("Canonical Gateway Image", 7, False), (gateway_image, 5, False), ("", 5, False), ("GitHub Actions CI Run", 7, False), (ci_run, 6, False)], 20),
         ([("Bedrock Model (TH Local)", 7, False), (BEDROCK_MODEL, 5, False), ("", 5, False), ("Portfolio Audit Verdict", 7, False), (audit_verdict, 6, False)], 20),
         ([("Evaluator / Owner", 7, False), ("<fill before sign-off>", 5, False), ("", 5, False), ("Review Period", 7, False), ("<YYYY-MM-DD>", 6, False)], 20),
         ([("", 0, False)], 10),
@@ -430,7 +431,7 @@ def generate_workbook(
         ([("", 0, False)], 8),
         ([("Check", 4, False), ("Command / Reference", 4, False), ("Notes", 4, False)], 22),
         ([("Bedrock Entitlement (TH Local)", 7, False), (f"aws bedrock-runtime converse --region ap-southeast-7 --model-id {BEDROCK_MODEL} --messages '[{{\"role\":\"user\",\"content\":[{{\"text\":\"Reply OK\"}}]}}]'", 5, False), ("Region-local Thailand residency check", 5, False)], 36),
-        ([("Canonical Gateway Cosign Verify", 7, False), (f"cosign verify {GATEWAY_IMAGE} --certificate-identity-regexp 'https://github\\.com/Skonph/thai-ai-gateway/' --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'", 5, False), ("Verify Sigstore signature pre-deploy", 5, False)], 36),
+        ([("Canonical Gateway Cosign Verify", 7, False), (f"cosign verify {gateway_image} --certificate-identity-regexp 'https://github\\.com/<org>/thai-ai-gateway/' --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'", 5, False), ("Verify Sigstore signature pre-deploy", 5, False)], 36),
         ([("Trivy Prod Zero-Ignore Gate", 7, False), ("trivy config --severity CRITICAL,HIGH --exit-code 1 infra/terraform/environments/prod-thailand", 5, False), ("Must pass with ZERO .trivyignore", 5, False)], 28),
         ([("Mock Personas (Demo Only)", 7, False), ("alice@corp.th (hr-confidential, engineering) | bob@corp.th (engineering) | guest@corp.th (all-employees)", 5, False), ("Disabled (HTTP 403) in prod / oidc", 5, False)], 28),
         ([("OpenSearch ACL Filter Check", 7, False), ('bool.filter: [{"terms": {"acl_groups": user_groups}}]', 5, False), ("Mandatory tenant/group filter", 5, False)], 24),
@@ -447,7 +448,7 @@ def generate_workbook(
         ([("Audit Report ID", 7, False), (AUDIT_REF, 5, False), ("EnterpriseChat Go-Live Closure", 5, False), ("VERIFIED", 9, False)], 20),
         ([("GitHub Actions CI Run", 7, False), (ci_run, 5, False), ("gitleaks/bandit/pip-audit/trivy", 5, False), (git["sha"], 6, False)], 20),
         ([(".trivyignore Exception Register", 7, False), ("AVD-AWS-0053, 0054, 0104, 0164", 5, False), ("mvp-demo ONLY | exp:2027-03-31", 5, False), ("prod-thailand = 0 ignores", 9, False)], 22),
-        ([("Canonical Gateway Image", 7, False), (GATEWAY_IMAGE, 5, False), ("Signed GHCR + SBOM + SLSA", 5, False), ("Pin @sha256 in prod", 6, False)], 20),
+        ([("Canonical Gateway Image", 7, False), (gateway_image, 5, False), ("Signed GHCR + SBOM + SLSA", 5, False), ("Pin @sha256 in prod", 6, False)], 20),
         ([("", 0, False)], 10),
         ([("Role (Segregation of Duties)", 4, False), ("Name / Title", 4, False), ("Decision", 4, False), ("Date / Signature", 4, False)], 22),
         ([("QA / UAT Lead", 7, False), ("", 5, False), ("PENDING", 8, False), ("____-__-__", 6, False)], 22),
@@ -540,6 +541,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--ci-run", default="Pending")
     parser.add_argument("--audit-json", type=Path, default=None)
     parser.add_argument("--bundle-dir", type=Path, default=None)
+    parser.add_argument("--gateway-image", default=GATEWAY_IMAGE, help="Override canonical gateway image reference")
     args = parser.parse_args(argv)
 
     default_out = (
@@ -548,7 +550,13 @@ def main(argv: List[str] | None = None) -> int:
         else REPO_ROOT / "EnterpriseChat-UAT-Attested.xlsx"
     )
     out_path = args.out or default_out
-    summary = generate_workbook(out_path, mode=args.mode, ci_run=args.ci_run, audit_json_path=args.audit_json)
+    summary = generate_workbook(
+        out_path,
+        mode=args.mode,
+        ci_run=args.ci_run,
+        audit_json_path=args.audit_json,
+        gateway_image=args.gateway_image,
+    )
     if args.bundle_dir:
         sums = _write_bundle(args.bundle_dir, out_path, args.audit_json)
         summary["sha256sums"] = str(sums)
