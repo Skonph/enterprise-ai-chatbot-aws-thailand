@@ -10,9 +10,9 @@ Aligned with the **A/B-Grounded Production-Hardening Plan** to keep this AWS Tha
 - [x] `SECURITY.md`, `ROADMAP.md`, `SERVICES.md`
 
 ### Sprint 4 — Canonical Gateway Unification
-- [ ] Route `app/chatbot-ui/` and `infra/terraform/modules/ecs_services/` inference through canonical **`ghcr.io/skonph/thai-ai-gateway:1.4.0`** in private subnets
-- [ ] Deprecate duplicated legacy `app/ai-gateway/` code (eliminating double maintenance and unlocking MCP Guard, Quality Gate citations, Compliance Reporting, and AIP-C01 Pareto Value Routing)
-- [ ] Verify 18-case UAT workbook with `0` regressions
+- [x] Route `app/chatbot-ui/`, `app/rag-ingestor/`, and `infra/terraform/modules/ecs_services/` inference through canonical **`ghcr.io/skonph/thai-ai-gateway:1.4.1`** (with `alb_internal` + ACM TLS 1.3 conditional listener & `prod-thailand` hardening deltas)
+- [x] Deprecate duplicated legacy `app/ai-gateway/` (`DEPRECATED.md` + deprecation notice; unlocking MCP Guard, Quality Gate citations, Compliance Reporting, and AIP-C01 Pareto Value Routing)
+- [ ] Verify 18-case UAT workbook in a live AWS `ap-southeast-7` deployment with `0` regressions
 
 ---
 

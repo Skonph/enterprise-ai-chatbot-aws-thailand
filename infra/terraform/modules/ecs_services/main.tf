@@ -33,11 +33,11 @@ resource "aws_service_discovery_service" "aigw" {
 # Regional ALB in ap-southeast-7 restricted to var.my_ip_cidr via SG-ALB
 resource "aws_lb" "app" {
   name                       = substr("${var.project_name}-alb", 0, 32)
-  internal                   = false
+  internal                   = var.alb_internal
   load_balancer_type         = "application"
   drop_invalid_header_fields = true
   security_groups            = [var.sg_alb_id]
-  subnets                    = var.public_subnet_ids
+  subnets                    = var.alb_internal ? var.ecs_subnet_ids : var.public_subnet_ids
 }
 
 resource "aws_lb_target_group" "chatbot" {
@@ -60,6 +60,35 @@ resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.app.arn
   port              = 80
   protocol          = "HTTP"
+
+  dynamic "default_action" {
+    for_each = var.alb_certificate_arn != "" ? [1] : []
+    content {
+      type = "redirect"
+      redirect {
+        port        = "443"
+        protocol    = "HTTPS"
+        status_code = "HTTP_301"
+      }
+    }
+  }
+
+  dynamic "default_action" {
+    for_each = var.alb_certificate_arn == "" ? [1] : []
+    content {
+      type             = "forward"
+      target_group_arn = aws_lb_target_group.chatbot.arn
+    }
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  count             = var.alb_certificate_arn != "" ? 1 : 0
+  load_balancer_arn = aws_lb.app.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.alb_certificate_arn
 
   default_action {
     type             = "forward"
@@ -96,7 +125,7 @@ resource "aws_ecs_task_definition" "aigw" {
   container_definitions = jsonencode([
     {
       name      = "ai-gateway"
-      image     = "${var.ecr_ai_gateway_url}:latest"
+      image     = var.ai_gateway_image != "" ? var.ai_gateway_image : "${var.ecr_ai_gateway_url}:latest"
       essential = true
       portMappings = [
         { containerPort = 8000, protocol = "tcp" }
@@ -162,7 +191,13 @@ resource "aws_ecs_task_definition" "chatbot" {
       ]
       environment = [
         { name = "AWS_REGION", value = var.aws_region },
+        { name = "APP_ENV", value = var.app_env },
+        { name = "AUTH_MODE", value = var.auth_mode },
         { name = "AI_GATEWAY_URL", value = "http://ai-gateway.enterprise-ai.local:8000" },
+        { name = "AI_GATEWAY_VIRTUAL_KEY", value = var.ai_gateway_virtual_key },
+        { name = "AI_GATEWAY_ADMIN_KEY", value = var.ai_gateway_admin_key },
+        { name = "BEDROCK_MODEL_ID", value = var.bedrock_model_id },
+        { name = "CLOUDFLARE_MODEL_ID", value = var.cloudflare_model_id },
         { name = "OPENSEARCH_ENDPOINT", value = var.opensearch_endpoint },
         { name = "OPENSEARCH_USER", value = var.opensearch_username },
         { name = "KB_BUCKET", value = var.kb_bucket_name },
@@ -226,6 +261,7 @@ resource "aws_ecs_task_definition" "ingestor" {
         { name = "AWS_REGION", value = var.aws_region },
         { name = "SQS_QUEUE_URL", value = var.sqs_queue_url },
         { name = "AI_GATEWAY_URL", value = "http://ai-gateway.enterprise-ai.local:8000" },
+        { name = "AI_GATEWAY_VIRTUAL_KEY", value = var.ai_gateway_virtual_key },
         { name = "OPENSEARCH_ENDPOINT", value = var.opensearch_endpoint },
         { name = "OPENSEARCH_USER", value = var.opensearch_username },
       ]

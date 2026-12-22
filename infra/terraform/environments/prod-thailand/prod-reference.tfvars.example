@@ -1,6 +1,12 @@
 # Reference production variables for full blueprint parity in AWS ap-southeast-7 (Bangkok)
 project_name             = "ent-ai-prod-th"
 aws_region               = "ap-southeast-7"
+app_env                  = "production"
+auth_mode                = "oidc"
+ai_gateway_image         = "ghcr.io/skonph/thai-ai-gateway:1.4.1"
+bedrock_model_id         = "amazon.nova-lite-v1:0"
+alb_internal             = true
+alb_certificate_arn      = "arn:aws:acm:ap-southeast-7:ACCOUNT_ID:certificate/CERT_ID"
 enable_nat_gateway       = true
 enable_privatelink_ep    = true
 enable_network_firewall  = true

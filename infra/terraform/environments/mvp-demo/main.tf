@@ -61,4 +61,7 @@ module "ecs_services" {
   cloudflare_api_token_secret_arn  = module.security.cloudflare_api_token_secret_arn
   bedrock_model_id                 = var.bedrock_model_id
   cloudflare_model_id              = var.cloudflare_model_id
+  ai_gateway_image                 = var.ai_gateway_image
+  alb_internal                     = var.alb_internal
+  alb_certificate_arn              = var.alb_certificate_arn
 }

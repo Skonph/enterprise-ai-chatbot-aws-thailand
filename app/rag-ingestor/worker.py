@@ -21,6 +21,7 @@ from chunker import prepare_document_chunks
 AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-7")
 SQS_QUEUE_URL = os.getenv("SQS_QUEUE_URL", "")
 AI_GATEWAY_URL = os.getenv("AI_GATEWAY_URL", "http://ai-gateway.enterprise-ai.local:8000")
+AI_GATEWAY_VIRTUAL_KEY = os.getenv("AI_GATEWAY_VIRTUAL_KEY", "")
 OPENSEARCH_ENDPOINT = os.getenv("OPENSEARCH_ENDPOINT", "")
 OPENSEARCH_USER = os.getenv("OPENSEARCH_USER", "admin")
 OPENSEARCH_PASSWORD = os.getenv("OPENSEARCH_PASSWORD", "")
@@ -77,8 +78,10 @@ def ensure_index(client: OpenSearch) -> None:
 
 
 def embed_texts(texts: List[str]) -> List[List[float]]:
+    key = os.getenv("AI_GATEWAY_VIRTUAL_KEY", AI_GATEWAY_VIRTUAL_KEY).strip()
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
     with httpx.Client(timeout=60.0) as http:
-        resp = http.post(f"{AI_GATEWAY_URL}/v1/embeddings", json={"input": texts})
+        resp = http.post(f"{AI_GATEWAY_URL}/v1/embeddings", json={"input": texts}, headers=headers)
         resp.raise_for_status()
         data = resp.json()["data"]
         return [item["embedding"] for item in data]

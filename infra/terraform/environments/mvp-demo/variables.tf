@@ -28,9 +28,9 @@ variable "opensearch_instance_type" {
 }
 
 variable "bedrock_model_id" {
-  description = "Tier-1 Amazon Bedrock model or inference profile ID in ap-southeast-7"
+  description = "Tier-1 Amazon Bedrock model ID in ap-southeast-7"
   type        = string
-  default     = "apac.amazon.nova-lite-v1:0"
+  default     = "amazon.nova-lite-v1:0"
 }
 
 variable "cloudflare_account_id" {
@@ -51,4 +51,22 @@ variable "cloudflare_model_id" {
   description = "Cloudflare Workers AI model ID"
   type        = string
   default     = "@cf/meta/llama-3.1-8b-instruct"
+}
+
+variable "ai_gateway_image" {
+  description = "Canonical sovereign AI gateway container image (Cosign-signed GHCR release)"
+  type        = string
+  default     = "ghcr.io/skonph/thai-ai-gateway:1.4.1"
+}
+
+variable "alb_internal" {
+  description = "Set true for internal Direct Connect/VPN ALB in production"
+  type        = bool
+  default     = false
+}
+
+variable "alb_certificate_arn" {
+  description = "Optional ACM TLS certificate ARN for HTTPS 443 listener + HTTP->HTTPS redirect"
+  type        = string
+  default     = ""
 }

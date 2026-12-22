@@ -26,7 +26,21 @@ ALLOWED_UPLOAD_EXTENSIONS = {".md", ".txt", ".pdf", ".docx", ".csv", ".json"}
 
 AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-7")
 AI_GATEWAY_URL = os.getenv("AI_GATEWAY_URL", "http://ai-gateway.enterprise-ai.local:8000")
+AI_GATEWAY_VIRTUAL_KEY = os.getenv("AI_GATEWAY_VIRTUAL_KEY", "")
+AI_GATEWAY_ADMIN_KEY = os.getenv("AI_GATEWAY_ADMIN_KEY", "")
+BEDROCK_MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
+CLOUDFLARE_MODEL_ID = os.getenv("CLOUDFLARE_MODEL_ID", "@cf/meta/llama-3.1-8b-instruct")
 OPENSEARCH_ENDPOINT = os.getenv("OPENSEARCH_ENDPOINT", "")
+
+
+def _gateway_auth_headers() -> Dict[str, str]:
+    key = os.getenv("AI_GATEWAY_VIRTUAL_KEY", AI_GATEWAY_VIRTUAL_KEY).strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
+def _gateway_admin_headers() -> Dict[str, str]:
+    key = os.getenv("AI_GATEWAY_ADMIN_KEY", AI_GATEWAY_ADMIN_KEY).strip()
+    return {"X-Admin-Key": key} if key else {}
 OPENSEARCH_USER = os.getenv("OPENSEARCH_USER", "admin")
 OPENSEARCH_PASSWORD = os.getenv("OPENSEARCH_PASSWORD", "")
 INDEX_NAME = os.getenv("OPENSEARCH_INDEX", "enterprise-kb")
@@ -67,7 +81,11 @@ def _search_rag_with_acl(query_text: str, user_groups: List[str], top_k: int = 4
         return []
 
     with httpx.Client(timeout=20.0) as http:
-        emb_resp = http.post(f"{AI_GATEWAY_URL}/v1/embeddings", json={"input": [query_text]})
+        emb_resp = http.post(
+            f"{AI_GATEWAY_URL}/v1/embeddings",
+            json={"input": [query_text]},
+            headers=_gateway_auth_headers(),
+        )
         emb_resp.raise_for_status()
         query_vec = emb_resp.json()["data"][0]["embedding"]
 
@@ -177,18 +195,37 @@ def api_chat(req: ChatTurnRequest, authorization: str = Header(default="")):
             "inform them that no authorized records matched their current access groups."
         )
 
-    # 2. Mandatory Call Through Self-Hosted AI Security & Governance Gateway
+    # 2. Mandatory Call Through Canonical thai-ai-gateway v1.4.1
+    if req.requested_tier == "tier1":
+        requested_model = os.getenv("BEDROCK_MODEL_ID", BEDROCK_MODEL_ID)
+    elif req.requested_tier == "tier2":
+        requested_model = os.getenv("CLOUDFLARE_MODEL_ID", CLOUDFLARE_MODEL_ID)
+    else:
+        requested_model = "auto"
+
     gw_payload = {
+        "model": requested_model,
         "messages": [{"role": "user", "content": req.message}],
         "system_prompt": system_prompt,
-        "user_id": user_id,
-        "user_groups": user_groups,
+        "rag_chunks": [
+            {
+                "doc_id": c.get("doc_id", c["source"]),
+                "source": c["source"],
+                "content": c["content"],
+                "acl_groups": c.get("acl_groups", []),
+            }
+            for c in citations
+        ],
+        "acl_groups": user_groups,
         "classification": doc_classification,
-        "requested_tier": req.requested_tier,
     }
     try:
         with httpx.Client(timeout=45.0) as http:
-            gw_resp = http.post(f"{AI_GATEWAY_URL}/v1/chat/completions", json=gw_payload)
+            gw_resp = http.post(
+                f"{AI_GATEWAY_URL}/v1/chat/completions",
+                json=gw_payload,
+                headers=_gateway_auth_headers(),
+            )
             if gw_resp.status_code >= 400:
                 try:
                     err_detail = gw_resp.json().get("detail", gw_resp.text)
@@ -203,8 +240,9 @@ def api_chat(req: ChatTurnRequest, authorization: str = Header(default="")):
 
     answer = gw_data["choices"][0]["message"]["content"]
     gov = gw_data.get("governance", {})
+    tier_label = gov.get("tier") or gov.get("residency") or gov.get("provider", "unknown")
 
-    _save_chat_turn(session_id, user_id, gov.get("redacted_prompt", req.message), answer, gov.get("tier", "unknown"))
+    _save_chat_turn(session_id, user_id, gov.get("redacted_prompt", req.message), answer, tier_label)
 
     return {
         "session_id": session_id,
@@ -295,7 +333,12 @@ def api_audit(authorization: str = Header(default="")):
         raise HTTPException(status_code=403, detail="Audit log access requires security-auditor or admin group")
     try:
         with httpx.Client(timeout=10.0) as http:
-            resp = http.get(f"{AI_GATEWAY_URL}/v1/audit")
+            resp = http.get(
+                f"{AI_GATEWAY_URL}/v1/admin/compliance/traffic-logs",
+                headers=_gateway_admin_headers(),
+            )
+            if resp.status_code == 404:
+                resp = http.get(f"{AI_GATEWAY_URL}/v1/audit")
             resp.raise_for_status()
             return resp.json()
     except Exception:

@@ -1,7 +1,8 @@
 """
-AI Security & Governance Gateway (FastAPI) running inside AWS ap-southeast-7.
-Provides OpenAI-compatible /v1/chat/completions, local Thai+English /v1/embeddings,
-Thai PDPA DLP redaction, prompt-injection guardrails, tiered routing, and audit logging.
+DEPRECATED: Legacy MVP AI Security & Governance Gateway stub.
+Sprint 4 unified `app/chatbot-ui/`, `app/rag-ingestor/`, and Terraform ECS services
+onto canonical `ghcr.io/skonph/thai-ai-gateway:1.4.1` (https://github.com/Skonph/thai-ai-gateway).
+Retained temporarily for legacy `scripts/local-smoke-test.py` compatibility; see `DEPRECATED.md`.
 """
 
 import hashlib
