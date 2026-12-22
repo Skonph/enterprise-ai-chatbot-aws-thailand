@@ -1,6 +1,6 @@
-# Narrow, time-bounded Trivy IaC exceptions for mvp-demo Terraform only.
-# Tracked under Sprint 4 production unification (SAR-2026-1221-001 / F-05b, F-06).
-# Must be removed once production enforces internal HTTPS/TLS 1.2+ ALB and VPC Endpoints / Network Firewall egress.
+# Narrow, time-bounded Trivy IaC exceptions for mvp-demo Terraform ONLY.
+# Production (infra/terraform/environments/prod-thailand) is scanned WITHOUT --ignorefile (zero exceptions).
+# Tracked under SAR-EC-2026-1222-001 (mvp-demo cost-optimized profile).
 
 # HTTP-only ALB listener in mvp-demo environment
 AVD-AWS-0054 exp:2027-03-31
@@ -10,9 +10,6 @@ AVD-AWS-0104 exp:2027-03-31
 
 # Public mvp-demo ALB (production uses internal ALB + PrivateLink / Direct Connect)
 AVD-AWS-0053 exp:2027-03-31
-
-# Ephemeral mvp-demo CodeBuild build_source S3 bucket without CMK
-AVD-AWS-0132 exp:2027-03-31
 
 # Public mvp-demo subnet map_public_ip_on_launch = true (cost-saving demo profile without NAT)
 AVD-AWS-0164 exp:2027-03-31

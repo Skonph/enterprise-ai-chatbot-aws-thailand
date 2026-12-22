@@ -7,36 +7,70 @@ resource "random_id" "suffix" {
 resource "aws_ecr_repository" "ai_gateway" {
   name                 = "${var.project_name}/ai-gateway"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = true
+  force_delete         = !var.is_production
 
   image_scanning_configuration {
     scan_on_push = true
+  }
+
+  dynamic "encryption_configuration" {
+    for_each = var.kms_key_arn != "" ? [1] : []
+    content {
+      encryption_type = "KMS"
+      kms_key         = var.kms_key_arn
+    }
   }
 }
 
 resource "aws_ecr_repository" "chatbot_ui" {
   name                 = "${var.project_name}/chatbot-ui"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = true
+  force_delete         = !var.is_production
 
   image_scanning_configuration {
     scan_on_push = true
+  }
+
+  dynamic "encryption_configuration" {
+    for_each = var.kms_key_arn != "" ? [1] : []
+    content {
+      encryption_type = "KMS"
+      kms_key         = var.kms_key_arn
+    }
   }
 }
 
 resource "aws_ecr_repository" "rag_ingestor" {
   name                 = "${var.project_name}/rag-ingestor"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = true
+  force_delete         = !var.is_production
 
   image_scanning_configuration {
     scan_on_push = true
+  }
+
+  dynamic "encryption_configuration" {
+    for_each = var.kms_key_arn != "" ? [1] : []
+    content {
+      encryption_type = "KMS"
+      kms_key         = var.kms_key_arn
+    }
   }
 }
 
 resource "aws_s3_bucket" "build_source" {
   bucket        = "${var.project_name}-src-${random_id.suffix.hex}"
-  force_destroy = true
+  force_destroy = !var.is_production
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "build_source" {
+  bucket = aws_s3_bucket.build_source.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = var.kms_key_arn != "" ? "aws:kms" : "AES256"
+      kms_master_key_id = var.kms_key_arn != "" ? var.kms_key_arn : null
+    }
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "build_source" {
@@ -70,7 +104,7 @@ resource "aws_iam_role_policy" "codebuild" {
       {
         Effect   = "Allow"
         Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = ["*"]
+        Resource = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/codebuild/${var.project_name}-*"]
       },
       {
         Effect   = "Allow"

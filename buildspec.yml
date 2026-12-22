@@ -7,16 +7,16 @@ phases:
       - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com"
   build:
     commands:
-      - echo "Building ai-gateway image..."
-      - docker build -t "$ECR_AI_GATEWAY:latest" app/ai-gateway
-      - echo "Building chatbot-ui image..."
-      - docker build -t "$ECR_CHATBOT_UI:latest" app/chatbot-ui
-      - echo "Building rag-ingestor image (root context for sample-docs)..."
-      - docker build -f app/rag-ingestor/Dockerfile -t "$ECR_RAG_INGESTOR:latest" .
+      - IMAGE_TAG="${IMAGE_TAG:-v1.4.1}"
+      - echo "Note: canonical ai-gateway is pulled directly from ghcr.io/skonph/thai-ai-gateway:1.4.1"
+      - echo "Building chatbot-ui image (${IMAGE_TAG})..."
+      - docker build -t "$ECR_CHATBOT_UI:$IMAGE_TAG" app/chatbot-ui
+      - echo "Building rag-ingestor image (${IMAGE_TAG}, root context for sample-docs)..."
+      - docker build -f app/rag-ingestor/Dockerfile -t "$ECR_RAG_INGESTOR:$IMAGE_TAG" .
   post_build:
     commands:
-      - echo "Pushing images to ECR..."
-      - docker push "$ECR_AI_GATEWAY:latest"
-      - docker push "$ECR_CHATBOT_UI:latest"
-      - docker push "$ECR_RAG_INGESTOR:latest"
-      - echo "All 3 MVP container images pushed successfully."
+      - IMAGE_TAG="${IMAGE_TAG:-v1.4.1}"
+      - echo "Pushing active service images to ECR..."
+      - docker push "$ECR_CHATBOT_UI:$IMAGE_TAG"
+      - docker push "$ECR_RAG_INGESTOR:$IMAGE_TAG"
+      - echo "Both active container images (${IMAGE_TAG}) pushed successfully."

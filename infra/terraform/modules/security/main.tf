@@ -66,7 +66,8 @@ resource "random_password" "jwt_secret" {
 
 resource "aws_secretsmanager_secret" "opensearch_password" {
   name                    = "${var.project_name}-opensearch-password"
-  recovery_window_in_days = 0
+  kms_key_id              = aws_kms_key.main.arn
+  recovery_window_in_days = var.is_production ? 30 : 0
 }
 
 resource "aws_secretsmanager_secret_version" "opensearch_password" {
@@ -76,7 +77,8 @@ resource "aws_secretsmanager_secret_version" "opensearch_password" {
 
 resource "aws_secretsmanager_secret" "jwt_secret" {
   name                    = "${var.project_name}-jwt-secret"
-  recovery_window_in_days = 0
+  kms_key_id              = aws_kms_key.main.arn
+  recovery_window_in_days = var.is_production ? 30 : 0
 }
 
 resource "aws_secretsmanager_secret_version" "jwt_secret" {
@@ -86,7 +88,8 @@ resource "aws_secretsmanager_secret_version" "jwt_secret" {
 
 resource "aws_secretsmanager_secret" "cloudflare_account_id" {
   name                    = "${var.project_name}-cf-account-id"
-  recovery_window_in_days = 0
+  kms_key_id              = aws_kms_key.main.arn
+  recovery_window_in_days = var.is_production ? 30 : 0
 }
 
 resource "aws_secretsmanager_secret_version" "cloudflare_account_id" {
@@ -96,12 +99,45 @@ resource "aws_secretsmanager_secret_version" "cloudflare_account_id" {
 
 resource "aws_secretsmanager_secret" "cloudflare_api_token" {
   name                    = "${var.project_name}-cf-api-token"
-  recovery_window_in_days = 0
+  kms_key_id              = aws_kms_key.main.arn
+  recovery_window_in_days = var.is_production ? 30 : 0
 }
 
 resource "aws_secretsmanager_secret_version" "cloudflare_api_token" {
   secret_id     = aws_secretsmanager_secret.cloudflare_api_token.id
   secret_string = var.cloudflare_api_token != "" ? var.cloudflare_api_token : "UNSET"
+}
+
+resource "random_password" "ai_gateway_virtual_key" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "ai_gateway_admin_key" {
+  length  = 40
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "ai_gateway_virtual_key" {
+  name                    = "${var.project_name}-aigw-virtual-key"
+  kms_key_id              = aws_kms_key.main.arn
+  recovery_window_in_days = var.is_production ? 30 : 0
+}
+
+resource "aws_secretsmanager_secret_version" "ai_gateway_virtual_key" {
+  secret_id     = aws_secretsmanager_secret.ai_gateway_virtual_key.id
+  secret_string = var.ai_gateway_virtual_key != "" ? var.ai_gateway_virtual_key : "tgw_live_${random_password.ai_gateway_virtual_key.result}"
+}
+
+resource "aws_secretsmanager_secret" "ai_gateway_admin_key" {
+  name                    = "${var.project_name}-aigw-admin-key"
+  kms_key_id              = aws_kms_key.main.arn
+  recovery_window_in_days = var.is_production ? 30 : 0
+}
+
+resource "aws_secretsmanager_secret_version" "ai_gateway_admin_key" {
+  secret_id     = aws_secretsmanager_secret.ai_gateway_admin_key.id
+  secret_string = var.ai_gateway_admin_key != "" ? var.ai_gateway_admin_key : random_password.ai_gateway_admin_key.result
 }
 
 # IAM AssumeRole Policy for ECS Tasks
@@ -133,6 +169,7 @@ resource "aws_iam_role_policy" "ecs_exec_secrets" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid    = "ReadProjectSecrets"
         Effect = "Allow"
         Action = ["secretsmanager:GetSecretValue"]
         Resource = [
@@ -140,99 +177,33 @@ resource "aws_iam_role_policy" "ecs_exec_secrets" {
           aws_secretsmanager_secret.jwt_secret.arn,
           aws_secretsmanager_secret.cloudflare_account_id.arn,
           aws_secretsmanager_secret.cloudflare_api_token.arn,
+          aws_secretsmanager_secret.ai_gateway_virtual_key.arn,
+          aws_secretsmanager_secret.ai_gateway_admin_key.arn,
         ]
+      },
+      {
+        Sid      = "DecryptProjectSecretsCMK"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = [aws_kms_key.main.arn]
       }
     ]
   })
 }
 
-# AI Gateway Task Role: Bedrock (ap-southeast-7), S3 Audit Put, KMS
+# Scoped task inline policies are attached inside modules/ecs_services where exact
+# S3, DynamoDB, SQS, and KMS resource ARNs are known (avoids Resource = ["*"] & TF cycles).
 resource "aws_iam_role" "aigw_task" {
   name               = "${var.project_name}-aigw-task-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
 }
 
-resource "aws_iam_role_policy" "aigw_task" {
-  name = "${var.project_name}-aigw-policy"
-  role = aws_iam_role.aigw_task.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "BedrockInRegionAndInferenceProfiles"
-        Effect = "Allow"
-        Action = [
-          "bedrock:InvokeModel",
-          "bedrock:InvokeModelWithResponseStream"
-        ]
-        Resource = [
-          "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/*",
-          "arn:aws:bedrock:*::foundation-model/*"
-        ]
-      },
-      {
-        Sid      = "AuditS3AndKMS"
-        Effect   = "Allow"
-        Action   = ["s3:PutObject", "kms:GenerateDataKey", "kms:Encrypt", "kms:Decrypt"]
-        Resource = ["*"]
-      }
-    ]
-  })
-}
-
-# Chatbot UI Task Role: S3 KB Put/Get, DynamoDB, KMS
 resource "aws_iam_role" "chatbot_task" {
   name               = "${var.project_name}-chatbot-task-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
 }
 
-resource "aws_iam_role_policy" "chatbot_task" {
-  name = "${var.project_name}-chatbot-policy"
-  role = aws_iam_role.chatbot_task.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "s3:PutObject",
-          "s3:GetObject",
-          "dynamodb:PutItem",
-          "dynamodb:GetItem",
-          "dynamodb:Query",
-          "kms:GenerateDataKey",
-          "kms:Encrypt",
-          "kms:Decrypt"
-        ]
-        Resource = ["*"]
-      }
-    ]
-  })
-}
-
-# RAG Ingestor Task Role: SQS Poll/Delete, S3 Get, KMS
 resource "aws_iam_role" "ingestor_task" {
   name               = "${var.project_name}-ingestor-task-role"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
-}
-
-resource "aws_iam_role_policy" "ingestor_task" {
-  name = "${var.project_name}-ingestor-policy"
-  role = aws_iam_role.ingestor_task.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "sqs:ReceiveMessage",
-          "sqs:DeleteMessage",
-          "sqs:GetQueueAttributes",
-          "s3:GetObject",
-          "kms:Decrypt"
-        ]
-        Resource = ["*"]
-      }
-    ]
-  })
 }

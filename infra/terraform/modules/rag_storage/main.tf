@@ -4,10 +4,10 @@ resource "random_id" "suffix" {
   byte_length = 3
 }
 
-# Raw Knowledge Base S3 Bucket (KMS encrypted, destroy-friendly for MVP)
+# Raw Knowledge Base S3 Bucket (KMS encrypted)
 resource "aws_s3_bucket" "kb_raw" {
   bucket        = "${var.project_name}-kb-${random_id.suffix.hex}"
-  force_destroy = true
+  force_destroy = !var.is_production
 }
 
 resource "aws_s3_bucket_public_access_block" "kb_raw" {
@@ -28,10 +28,32 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "kb_raw" {
   }
 }
 
-# Immutable-style Audit Log S3 Bucket (force_destroy=true for MVP teardown)
+# Immutable Audit Log S3 Bucket (S3 Object Lock WORM enabled in production for CCA Sec. 26)
 resource "aws_s3_bucket" "audit_logs" {
-  bucket        = "${var.project_name}-audit-${random_id.suffix.hex}"
-  force_destroy = true
+  bucket              = "${var.project_name}-audit-${random_id.suffix.hex}"
+  force_destroy       = !var.is_production
+  object_lock_enabled = var.is_production
+}
+
+resource "aws_s3_bucket_versioning" "audit_logs" {
+  bucket = aws_s3_bucket.audit_logs.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_object_lock_configuration" "audit_logs" {
+  count  = var.is_production ? 1 : 0
+  bucket = aws_s3_bucket.audit_logs.id
+
+  rule {
+    default_retention {
+      mode = "COMPLIANCE"
+      days = var.audit_retention_days
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.audit_logs]
 }
 
 resource "aws_s3_bucket_public_access_block" "audit_logs" {
@@ -129,8 +151,8 @@ resource "aws_opensearch_domain" "kb" {
 
   cluster_config {
     instance_type          = var.opensearch_instance_type
-    instance_count         = 1
-    zone_awareness_enabled = false
+    instance_count         = var.opensearch_instance_count
+    zone_awareness_enabled = var.opensearch_zone_awareness
   }
 
   ebs_options {
@@ -140,8 +162,7 @@ resource "aws_opensearch_domain" "kb" {
   }
 
   vpc_options {
-    # Single-node OpenSearch requires strictly 1 subnet
-    subnet_ids         = [var.private_subnet_ids[0]]
+    subnet_ids         = var.opensearch_zone_awareness ? var.private_subnet_ids : [var.private_subnet_ids[0]]
     security_group_ids = [var.sg_opensearch_id]
   }
 
@@ -173,7 +194,7 @@ resource "aws_opensearch_domain" "kb" {
     Statement = [
       {
         Effect    = "Allow"
-        Principal = { AWS = "*" }
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
         Action    = "es:*"
         Resource  = "arn:aws:es:${var.aws_region}:${data.aws_caller_identity.current.account_id}:domain/${substr("${var.project_name}-kb", 0, 28)}/*"
       }

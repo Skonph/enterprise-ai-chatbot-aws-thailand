@@ -21,6 +21,7 @@ from auth import is_mock_auth_allowed, issue_mock_entra_token, list_personas, ve
 
 UPLOAD_ALLOWED_GROUPS = {"hr-confidential", "engineering", "kb-admin"}
 AUDIT_ALLOWED_GROUPS = {"security-auditor", "admin"}
+ALLOWED_CLASSIFICATIONS = {"public", "general", "internal", "confidential"}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_UPLOAD_EXTENSIONS = {".md", ".txt", ".pdf", ".docx", ".csv", ".json"}
 
@@ -270,10 +271,24 @@ async def api_upload_doc(
     authorization: str = Header(default=""),
 ):
     claims = verify_token(authorization)
-    if not (set(claims.get("groups", [])) & UPLOAD_ALLOWED_GROUPS):
+    caller_groups = set(claims.get("groups", []))
+    if not (caller_groups & UPLOAD_ALLOWED_GROUPS):
         raise HTTPException(status_code=403, detail="Insufficient group privileges for document upload")
     if not KB_BUCKET:
         raise HTTPException(status_code=500, detail="KB_BUCKET not configured")
+
+    classification_norm = (classification or "").strip().lower()
+    if classification_norm not in ALLOWED_CLASSIFICATIONS:
+        raise HTTPException(status_code=400, detail=f"Invalid classification: {classification}")
+
+    requested_groups = [g.strip() for g in (acl_groups or "").split(",") if g.strip()]
+    if not requested_groups:
+        raise HTTPException(status_code=400, detail="acl_groups must contain at least one group")
+    if "kb-admin" not in caller_groups and not set(requested_groups).issubset(caller_groups):
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot assign ACL groups outside caller's group membership",
+        )
 
     raw_name = os.path.basename((file.filename or "").replace("\\", "/")).strip()
     if not raw_name or raw_name in (".", ".."):
@@ -296,15 +311,16 @@ async def api_upload_doc(
         Key=key,
         Body=content,
         Metadata={
-            "acl-groups": acl_groups,
-            "classification": classification,
+            "acl-groups": ",".join(requested_groups),
+            "classification": classification_norm,
             "uploaded-by": claims.get("sub", "unknown"),
         },
     )
     return {
         "status": "uploaded",
         "s3_uri": f"s3://{KB_BUCKET}/{key}",
-        "acl_groups": [g.strip() for g in acl_groups.split(",") if g.strip()],
+        "acl_groups": requested_groups,
+        "classification": classification_norm,
         "message": "Uploaded to S3 Raw Zone -> SQS -> RAG Ingestor will index within ~15 seconds.",
     }
 
@@ -337,9 +353,13 @@ def api_audit(authorization: str = Header(default="")):
                 f"{AI_GATEWAY_URL}/v1/admin/compliance/traffic-logs",
                 headers=_gateway_admin_headers(),
             )
-            if resp.status_code == 404:
-                resp = http.get(f"{AI_GATEWAY_URL}/v1/audit")
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"AI Gateway audit endpoint error ({resp.status_code})",
+                )
             return resp.json()
+    except HTTPException:
+        raise
     except Exception:
         return {"events": []}

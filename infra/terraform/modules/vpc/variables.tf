@@ -25,3 +25,15 @@ variable "aws_region" {
   type    = string
   default = "ap-southeast-7"
 }
+
+variable "map_public_ip_on_launch" {
+  description = "Disable in prod-thailand (EC-F-07 / AVD-AWS-0164); true in mvp-demo without NAT"
+  type        = bool
+  default     = true
+}
+
+variable "restrict_sg_egress" {
+  description = "Restrict SG egress CIDR to vpc_cidr in prod-thailand (EC-F-07 / AVD-AWS-0104)"
+  type        = bool
+  default     = false
+}

@@ -22,15 +22,15 @@ ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
 echo "Logging in to Amazon ECR (${ECR_REGISTRY})..."
 aws ecr get-login-password --region "${REGION}" | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
 
-echo "Building and pushing linux/amd64 images for ECS Fargate..."
-docker build --platform linux/amd64 -t "${ECR_REGISTRY}/${PROJECT_NAME}/ai-gateway:latest" "${ROOT_DIR}/app/ai-gateway"
-docker push "${ECR_REGISTRY}/${PROJECT_NAME}/ai-gateway:latest"
+IMAGE_TAG="${IMAGE_TAG:-v1.4.1}"
+echo "Note: canonical ai-gateway is pulled directly from ghcr.io/skonph/thai-ai-gateway:1.4.1"
+echo "Building and pushing linux/amd64 active service images (${IMAGE_TAG}) for ECS Fargate..."
 
-docker build --platform linux/amd64 -t "${ECR_REGISTRY}/${PROJECT_NAME}/chatbot-ui:latest" "${ROOT_DIR}/app/chatbot-ui"
-docker push "${ECR_REGISTRY}/${PROJECT_NAME}/chatbot-ui:latest"
+docker build --platform linux/amd64 -t "${ECR_REGISTRY}/${PROJECT_NAME}/chatbot-ui:${IMAGE_TAG}" "${ROOT_DIR}/app/chatbot-ui"
+docker push "${ECR_REGISTRY}/${PROJECT_NAME}/chatbot-ui:${IMAGE_TAG}"
 
-docker build --platform linux/amd64 -f "${ROOT_DIR}/app/rag-ingestor/Dockerfile" -t "${ECR_REGISTRY}/${PROJECT_NAME}/rag-ingestor:latest" "${ROOT_DIR}"
-docker push "${ECR_REGISTRY}/${PROJECT_NAME}/rag-ingestor:latest"
+docker build --platform linux/amd64 -f "${ROOT_DIR}/app/rag-ingestor/Dockerfile" -t "${ECR_REGISTRY}/${PROJECT_NAME}/rag-ingestor:${IMAGE_TAG}" "${ROOT_DIR}"
+docker push "${ECR_REGISTRY}/${PROJECT_NAME}/rag-ingestor:${IMAGE_TAG}"
 
 echo "Forcing ECS Fargate rollout for all 3 services in ${CLUSTER_NAME}..."
 for svc in ai-gateway chatbot-ui rag-ingestor; do

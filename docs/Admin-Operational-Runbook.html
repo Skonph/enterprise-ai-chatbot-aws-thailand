@@ -358,6 +358,10 @@
         <a href="#sec4"><span class="sec-num">4.</span> Run UAT Test Workbook</a>
         <a href="#sec5"><span class="sec-num">5.</span> Day-2 Ops &amp; Troubleshooting</a>
         <a href="#sec6"><span class="sec-num">6.</span> Publish to Public GitHub</a>
+        <a href="#sec7"><span class="sec-num">7.</span> Gateway v1.4.1 &amp; Secret Rotation</a>
+        <a href="#sec8"><span class="sec-num">8.</span> Prod Go-Live Gate (prod-thailand)</a>
+        <a href="#sec9"><span class="sec-num">9.</span> Compliance Attestation &amp; UAT Pack</a>
+        <a href="#sec10"><span class="sec-num">10.</span> Incident Response &amp; 72h PDPC SLA</a>
       </nav>
     </aside>
 
@@ -462,11 +466,14 @@ aws ec2 describe-addresses --region ap-southeast-7 --query "Addresses[].PublicIp
         </table>
 
         <div class="code-wrap">
-          <div class="code-head"><span>zsh — Check Amazon Bedrock Converse entitlement in ap-southeast-7</span><button class="copy-btn">Copy</button></div>
+          <div class="code-head"><span>zsh — Check region-local Amazon Bedrock Converse entitlement in ap-southeast-7 (NO apac.* cross-region profiles)</span><button class="copy-btn">Copy</button></div>
           <pre>aws bedrock-runtime converse --no-cli-pager \
   --region ap-southeast-7 \
-  --model-id apac.amazon.nova-lite-v1:0 \
+  --model-id amazon.nova-lite-v1:0 \
   --messages '[{"role":"user","content":[{"text":"Reply OK"}]}]'</pre>
+        </div>
+        <div class="callout callout-amber">
+          <strong>Thailand PDPA Residency Note:</strong> Never use <code>apac.*</code> or <code>global.*</code> cross-region Bedrock inference profiles — they may route prompts outside Thailand. Always enforce region-local <code>amazon.nova-lite-v1:0</code> in <code>ap-southeast-7</code>.
         </div>
       </section>
 
@@ -581,15 +588,22 @@ curl -s "${DEMO_URL}/health" && echo ""</pre>
 
         <h3>A. Fast Single-Service Rebuild (1–2 minutes, no Terraform changes)</h3>
         <div class="code-wrap">
-          <div class="code-head"><span>zsh — Rebuild &amp; roll out ONLY ai-gateway (replace service name for chatbot-ui or rag-ingestor)</span><button class="copy-btn">Copy</button></div>
+          <div class="code-head"><span>zsh — Verify canonical thai-ai-gateway:1.4.1 (legacy ./app/ai-gateway stub is retired) &amp; rebuild active service</span><button class="copy-btn">Copy</button></div>
           <pre>cd /path/to/EnterpriseChat
+# 1. Verify Sigstore Cosign signature on canonical gateway image before rollout:
+cosign verify ghcr.io/skonph/thai-ai-gateway:1.4.1 \
+  --certificate-identity-regexp 'https://github\.com/Skonph/thai-ai-gateway/' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+
+# 2. Rebuild &amp; push versioned active services (chatbot-ui or rag-ingestor):
+IMAGE_TAG="v1.4.1"
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query "Account" --output text)
 ECR="${AWS_ACCOUNT_ID}.dkr.ecr.ap-southeast-7.amazonaws.com"
 aws ecr get-login-password --region ap-southeast-7 | docker login --username AWS --password-stdin "${ECR}"
 
-docker build --platform linux/amd64 -t "${ECR}/enterprise-ai-mvp/ai-gateway:latest" ./app/ai-gateway
-docker push "${ECR}/enterprise-ai-mvp/ai-gateway:latest"
-aws ecs update-service --cluster enterprise-ai-mvp-cluster --service ai-gateway --force-new-deployment --region ap-southeast-7 >/dev/null</pre>
+docker build --platform linux/amd64 -t "${ECR}/enterprise-ai-mvp/chatbot-ui:${IMAGE_TAG}" ./app/chatbot-ui
+docker push "${ECR}/enterprise-ai-mvp/chatbot-ui:${IMAGE_TAG}"
+aws ecs update-service --cluster enterprise-ai-mvp-cluster --service chatbot-ui --force-new-deployment --region ap-southeast-7 >/dev/null</pre>
         </div>
 
         <h3>B. Inspect Logs, Audit S3 Bucket &amp; DynamoDB Sessions</h3>
@@ -681,6 +695,64 @@ gh repo create Skonph/enterprise-ai-chatbot-aws-thailand \
   --description "Enterprise AI Chatbot & RAG Governance Platform on AWS ap-southeast-7 (Thailand) with OpenSearch ACL, Thai PDPA DLP, Bedrock + Cloudflare hybrid routing, and Terraform." \
   --source=. --remote=origin --push</pre>
         </div>
+      </section>
+
+      <!-- SECTION 7 -->
+      <section class="card" id="sec7">
+        <h2><span class="sec-tag sec-tag-go">Step 7</span> 7. Canonical <code>thai-ai-gateway v1.4.1</code> Integration &amp; 90-Day Secret Rotation</h2>
+        <p>The legacy <code>app/ai-gateway/</code> stub is retired. All chat completions (<code>/v1/chat/completions</code>), embeddings (<code>/v1/embeddings</code>), and compliance audit queries (<code>/v1/admin/compliance/traffic-logs</code>) route exclusively through signed <strong><code>ghcr.io/skonph/thai-ai-gateway:1.4.1</code></strong>.</p>
+        <table>
+          <thead><tr><th>Secret Name (KMS CMK Encrypted)</th><th>ECS Injection</th><th>Rotation Cadence</th><th>Zero-Downtime Rollout</th></tr></thead>
+          <tbody>
+            <tr><td><code>&lt;project&gt;-aigw-virtual-key</code></td><td><code>secrets[].valueFrom</code> (<code>chatbot-ui</code>, <code>rag-ingestor</code>)</td><td>90 days</td><td>Put new secret version, run <code>aws ecs update-service --force-new-deployment</code></td></tr>
+            <tr><td><code>&lt;project&gt;-aigw-admin-key</code></td><td><code>secrets[].valueFrom</code> (<code>chatbot-ui</code>)</td><td>90 days</td><td>Update gateway + secret version, force rollout of <code>chatbot-ui</code></td></tr>
+            <tr><td><code>&lt;project&gt;-opensearch-password</code></td><td><code>secrets[].valueFrom</code> (<code>chatbot-ui</code>, <code>rag-ingestor</code>)</td><td>90 days</td><td>Rotate via OpenSearch master user update + Secrets Manager</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 8 -->
+      <section class="card" id="sec8">
+        <h2><span class="sec-tag sec-tag-go">Step 8</span> 8. Production Go-Live Hardening Gate (<code>prod-thailand</code>)</h2>
+        <p>Production deployments MUST target <code>infra/terraform/environments/prod-thailand/</code>, which passes Cosign-verified <code>trivy config</code> in CI with <strong>zero <code>.trivyignore</code> exceptions</strong>.</p>
+        <ul class="checklist">
+          <li><input type="checkbox" id="chk-prod-1" /><label for="chk-prod-1"><strong>EC-F-01 Closed:</strong> <code>AI_GATEWAY_VIRTUAL_KEY</code> &amp; <code>AI_GATEWAY_ADMIN_KEY</code> injected via KMS Secrets Manager <code>secrets[].valueFrom</code> (30-day recovery window).</label></li>
+          <li><input type="checkbox" id="chk-prod-2" /><label for="chk-prod-2"><strong>EC-F-02 Closed:</strong> Upload endpoint enforces <code>requested_groups ⊆ caller_groups</code> (unless <code>kb-admin</code>) and classification allowlist.</label></li>
+          <li><input type="checkbox" id="chk-prod-3" /><label for="chk-prod-3"><strong>EC-F-03 Closed:</strong> Zero <code>Resource = ["*"]</code> on ECS task roles; Bedrock IAM locked strictly to <code>ap-southeast-7</code>.</label></li>
+          <li><input type="checkbox" id="chk-prod-4" /><label for="chk-prod-4"><strong>EC-F-04 Closed:</strong> <code>AUTH_MODE=oidc</code> verifies Microsoft Entra ID <code>RS256</code> JWKS, <code>iss</code>, <code>aud</code>, <code>tid</code>, and <code>exp</code>; mock login returns <code>403</code>.</label></li>
+          <li><input type="checkbox" id="chk-prod-5" /><label for="chk-prod-5"><strong>EC-F-05/06/07 Closed:</strong> Legacy stub retired, unauth <code>/v1/audit</code> removed, S3 Object Lock (<code>COMPLIANCE</code>, ≥90d) + CloudWatch ≥90d KMS active, <code>prod-thailand</code> Trivy passes with zero ignores.</label></li>
+        </ul>
+      </section>
+
+      <!-- SECTION 9 -->
+      <section class="card" id="sec9">
+        <h2><span class="sec-tag">Step 9</span> 9. UAT Execution &amp; Compliance Attestation Evidence Pack</h2>
+        <p>The committed workbook <code>docs/Enterprise-AI-Chatbot-MVP-Test-Procedure.xlsx</code> (<code>v2.0.0</code>, 30 cases <code>EC-01</code>–<code>EC-30</code>, 5 tabs) stays a clean <code>Not Run</code> template in Git. Generate a dated, hydrated auditor bundle before Go-Live:</p>
+        <div class="code-wrap">
+          <div class="code-head"><span>zsh — Hydrate UAT workbook &amp; produce SHA256SUMS auditor bundle (outside Git)</span><button class="copy-btn">Copy</button></div>
+          <pre>python3 scripts/export_uat_attestation.py \
+  --mode hydrate \
+  --ci-run "&lt;GITHUB_ACTIONS_RUN_ID&gt;" \
+  --audit-json ../security-audit/reports/portfolio_audit_report.json \
+  --out ../security-audit/reports/EnterpriseChat-UAT-Attested-$(date +%F).xlsx \
+  --bundle-dir ../security-audit/reports/enterprisechat-bundle-$(date +%F)</pre>
+        </div>
+        <p>Complete all rows marked <code>Not Run — Live AWS Required</code> against the live <code>ap-southeast-7</code> stack, record 4-role SoD sign-offs (QA/UAT Lead, Security Assessor, DPO/Compliance Officer, Release Approver), and pair with <code>thai-ai-gateway</code> signed 7-framework compliance reports.</p>
+      </section>
+
+      <!-- SECTION 10 -->
+      <section class="card" id="sec10">
+        <h2><span class="sec-tag sec-tag-warn">Step 10</span> 10. Incident Response &amp; 72-Hour PDPC Breach SLA</h2>
+        <table>
+          <thead><tr><th>Timeline</th><th>Mandatory Action</th><th>Owner</th></tr></thead>
+          <tbody>
+            <tr><td><strong>T+0 – T+1 hr (Contain)</strong></td><td>Revoke compromised gateway virtual key / admin key; rotate Entra ID app credentials; block offending IPs/sessions at WAF; isolate affected ECS task.</td><td>Platform / SecOps</td></tr>
+            <tr><td><strong>T+1 – T+4 hr (Preserve)</strong></td><td>Snapshot DynamoDB, CloudWatch logs, and S3 audit bucket (Object Lock <code>COMPLIANCE</code> prevents deletion); verify CCA B.E. 2560 Sec. 26 SHA-256 hash chain from canonical gateway.</td><td>Security Assessor</td></tr>
+            <tr><td><strong>T+4 – T+24 hr (Triage)</strong></td><td>Determine if personal data was exposed (raw vs. DLP-masked); review OpenSearch ACL access logs &amp; <code>/v1/admin/compliance/traffic-logs</code>.</td><td>DPO + Engineering</td></tr>
+            <tr><td><strong>T+24 – T+72 hr (Notify)</strong></td><td>If risk to data subjects' rights/freedoms exists, submit mandatory breach notification to Thailand <strong>PDPC within 72 hours</strong> (PDPA B.E. 2562 Sec. 37(4)) and notify affected subjects if high risk.</td><td>DPO / Legal</td></tr>
+            <tr><td><strong>Post-Incident</strong></td><td>Add regression test to <code>tests/test_pentest_enterprise_chat.py</code>, re-run <code>run_portfolio_audit.py</code>, and archive signed postmortem in evidence bundle.</td><td>Engineering Lead</td></tr>
+          </tbody>
+        </table>
       </section>
     </main>
   </div>

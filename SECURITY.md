@@ -28,6 +28,7 @@ This repository operates a **community Coordinated Vulnerability Disclosure (CVD
 ## Production Security Checklist
 
 Before deploying beyond `mvp-demo`:
-- Replace the mock Entra ID JWT persona switcher with real **Microsoft Entra ID OIDC + JWKS** cryptographic verification (scheduled in `v2.0`).
-- Route inference through canonical **`ghcr.io/skonph/thai-ai-gateway:1.4.0`** (Sprint 4 unification).
-- Restrict ALB ingress via AWS WAF / VPN / Direct Connect and enable KMS CMK, PrivateLink endpoints, and S3 Object Lock (WORM).
+- Deploy via runnable **`infra/terraform/environments/prod-thailand/`** (Trivy-scanned in CI with **zero `.trivyignore` exceptions**).
+- Configure real **Microsoft Entra ID OIDC `RS256` JWKS** (`AUTH_MODE=oidc`, `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`), enforcing `iss`, `aud`, `tid`, and `exp`.
+- Route inference through canonical **`ghcr.io/skonph/thai-ai-gateway:1.4.1`** (prefer `@sha256:...` digest pin; legacy `app/ai-gateway/` stub retired).
+- Inject `AI_GATEWAY_VIRTUAL_KEY` and `AI_GATEWAY_ADMIN_KEY` via KMS-encrypted Secrets Manager (`valueFrom`), enforce `alb_internal = true`, ACM TLS 1.3 (`require_https = true`), scoped IAM ARNs (`ap-southeast-7` Bedrock lock), and S3 Object Lock (`COMPLIANCE`, ≥ 90 days for Thailand CCA B.E. 2560 Sec. 26).

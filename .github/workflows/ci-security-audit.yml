@@ -41,18 +41,15 @@ jobs:
           "${RUNNER_TEMP}/gitleaks" detect --source . --verbose --redact --no-banner
 
       - name: Install dependencies for tests, Bandit SAST & pip-audit SCA
-        run: python3 -m pip install --upgrade "setuptools>=84.1.0" bandit==1.9.4 pip-audit==2.9.0 fastapi PyJWT httpx python-multipart
+        run: python3 -m pip install --upgrade "setuptools>=84.1.0" bandit==1.9.4 pip-audit==2.9.0 fastapi PyJWT cryptography httpx python-multipart
 
       - name: Run Bandit Python SAST (medium+ severity/confidence)
         run: bandit -r app scripts -ll -ii -q
 
-      - name: Run pip-audit Python SCA across active service requirements
+      - name: Run pip-audit Python SCA across active service requirements (zero ignores)
         run: |
           pip-audit -r app/chatbot-ui/requirements.txt
           pip-audit -r app/rag-ingestor/requirements.txt
-          # Deprecated app/ai-gateway/ stub (replaced by canonical ghcr.io/skonph/thai-ai-gateway:1.4.1 in Sprint 4);
-          # ignore unpatched upstream transitive pillow 13.0.0 advisory GHSA-rr9w-vmjp-9cg9 until retired.
-          pip-audit -r app/ai-gateway/requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Install Sigstore Cosign (for Trivy binary signature check)
         uses: sigstore/cosign-installer@v3
@@ -76,11 +73,13 @@ jobs:
             --bundle "${BUNDLE}" \
             "${TAR}"
           tar -xzf "${TAR}" -C "${RUNNER_TEMP}" trivy
-          # Enforced Trivy IaC gate (narrow time-bounded .trivyignore tracks mvp-demo AVD-AWS-0054 / AVD-AWS-0104 for Sprint 4)
-          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore --format table infra/terraform
-          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore --format table app
+          # Production Thailand Terraform MUST pass cleanly with ZERO .trivyignore exceptions (EC-F-07)
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --format table infra/terraform/environments/prod-thailand
+          # Cost-optimized mvp-demo Terraform uses narrow time-bounded .trivyignore (AVD-AWS-0053/0054/0104/0164)
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore --format table infra/terraform/environments/mvp-demo
+          "${RUNNER_TEMP}/trivy" config --severity CRITICAL,HIGH --exit-code 1 --format table app
 
-      - name: Run local smoke & grey-box pen-test suite
+      - name: Run local smoke, grey-box pen-test & UAT attestation export suite
         run: |
           python3 scripts/local-smoke-test.py
           python3 -m unittest discover -s tests -v

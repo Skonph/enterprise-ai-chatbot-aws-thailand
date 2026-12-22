@@ -21,7 +21,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index + 1)
   availability_zone       = var.azs[count.index]
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = var.map_public_ip_on_launch
 
   tags = {
     Name = "${var.project_name}-public-${count.index + 1}"
@@ -127,21 +127,31 @@ resource "aws_vpc_endpoint" "dynamodb" {
 # Least-privilege Security Group Chain
 resource "aws_security_group" "alb" {
   name        = "${var.project_name}-sg-alb"
-  description = "Allow HTTP from authorized demo IP only"
+  description = "Allow HTTP/HTTPS from authorized CIDR only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
+    description = "HTTP redirect or mvp-demo listener"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
     cidr_blocks = [var.my_ip_cidr]
   }
 
+  ingress {
+    description = "HTTPS TLS 1.3 listener"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = [var.my_ip_cidr]
+  }
+
   egress {
+    description = "ALB egress"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.restrict_sg_egress ? [var.vpc_cidr] : ["0.0.0.0/0"]
   }
 }
 
@@ -151,6 +161,7 @@ resource "aws_security_group" "app" {
   vpc_id      = aws_vpc.main.id
 
   ingress {
+    description     = "HTTP from ALB"
     from_port       = 8080
     to_port         = 8080
     protocol        = "tcp"
@@ -158,10 +169,11 @@ resource "aws_security_group" "app" {
   }
 
   egress {
+    description = "Chatbot UI egress"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.restrict_sg_egress ? [var.vpc_cidr] : ["0.0.0.0/0"]
   }
 }
 
@@ -171,10 +183,11 @@ resource "aws_security_group" "ingest" {
   vpc_id      = aws_vpc.main.id
 
   egress {
+    description = "RAG Ingestor egress"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.restrict_sg_egress ? [var.vpc_cidr] : ["0.0.0.0/0"]
   }
 }
 
@@ -184,6 +197,7 @@ resource "aws_security_group" "aigw" {
   vpc_id      = aws_vpc.main.id
 
   ingress {
+    description     = "HTTP from Chatbot UI and RAG Ingestor"
     from_port       = 8000
     to_port         = 8000
     protocol        = "tcp"
@@ -191,10 +205,11 @@ resource "aws_security_group" "aigw" {
   }
 
   egress {
+    description = "AI Gateway egress"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.restrict_sg_egress ? [var.vpc_cidr] : ["0.0.0.0/0"]
   }
 }
 
@@ -204,6 +219,7 @@ resource "aws_security_group" "opensearch" {
   vpc_id      = aws_vpc.main.id
 
   ingress {
+    description     = "HTTPS from Chatbot UI and RAG Ingestor"
     from_port       = 443
     to_port         = 443
     protocol        = "tcp"
@@ -211,9 +227,10 @@ resource "aws_security_group" "opensearch" {
   }
 
   egress {
+    description = "OpenSearch egress"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.restrict_sg_egress ? [var.vpc_cidr] : ["0.0.0.0/0"]
   }
 }
