@@ -52,7 +52,7 @@ jobs:
           pip-audit -r app/rag-ingestor/requirements.txt
 
       - name: Install Sigstore Cosign (for Trivy binary signature check)
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Trivy IaC Config Scan (Terraform & Dockerfiles, v0.69.3 Cosign-verified)
         env:
